@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0b1021"/>
+      <stop offset="100%" stop-color="#17153b"/>
+    </linearGradient>
+    <linearGradient id="neonCyan" x1="12" y1="10" x2="52" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="55%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+    <radialGradient id="orb" cx="0.38" cy="0.32" r="0.68">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="45%" stop-color="#f43f5e"/>
+      <stop offset="100%" stop-color="#9d174d"/>
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#bg)"/>
+  <rect x="2" y="2" width="60" height="60" rx="14" stroke="url(#neonCyan)" stroke-width="2.5" stroke-opacity="0.85"/>
+  <!-- Arcade base -->
+  <path d="M12 43C12 39.6863 14.6863 37 18 37H46C49.3137 37 52 39.6863 52 43V47C52 50.3137 49.3137 53 46 53H18C14.6863 53 12 50.3137 12 47V43Z" fill="#131a33" stroke="#22d3ee" stroke-width="2.4"/>
+  <!-- Base plate ring -->
+  <ellipse cx="32" cy="37" rx="10" ry="3.2" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+  <!-- Stick shaft -->
+  <rect x="29.5" y="20" width="5" height="17" rx="2.5" fill="#e2e8f0"/>
+  <!-- Joystick ball top -->
+  <circle cx="32" cy="17" r="8.5" fill="url(#orb)" stroke="#fda4af" stroke-width="1.6"/>
+  <circle cx="29" cy="14" r="2.2" fill="#ffffff" fill-opacity="0.75"/>
+  <!-- Arcade action buttons -->
+  <circle cx="43.5" cy="45" r="2.8" fill="#4ade80"/>
+  <circle cx="20.5" cy="45" r="2.8" fill="#facc15"/>
+</svg>

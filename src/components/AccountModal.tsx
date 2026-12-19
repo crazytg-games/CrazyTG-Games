@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { CrazyBirdStats } from '../data/games';
 import { AVATARS, copyText } from '../lib/players';
@@ -13,14 +13,49 @@ interface Props {
   stats: CrazyBirdStats;
   syncState: SyncState;
   onSave: (username: string, avatar: string) => Promise<void>;
+  onGoogleSignIn: () => Promise<void>;
+  onGoogleSignOut: () => Promise<void>;
+  authBusy: boolean;
+  authError: string;
 }
 
-export default function AccountModal({ open, onClose, account, stats, syncState, onSave }: Props) {
+function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z" />
+      <path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.9 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
+    </svg>
+  );
+}
+
+export default function AccountModal({
+  open,
+  onClose,
+  account,
+  stats,
+  syncState,
+  onSave,
+  onGoogleSignIn,
+  onGoogleSignOut,
+  authBusy,
+  authError,
+}: Props) {
   const [username, setUsername] = useState(account?.username ?? '');
   const [avatar, setAvatar] = useState(account?.avatar ?? AVATARS[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+
+  // Keep the form in step with the account (e.g. right after a Google sign-in).
+  const accountName = account?.username;
+  const accountAvatar = account?.avatar;
+  const accountCode = account?.friendCode;
+  useEffect(() => {
+    setUsername(accountName ?? '');
+    setAvatar(accountAvatar ?? AVATARS[0]);
+  }, [accountName, accountAvatar, accountCode]);
 
   if (!open) return null;
 
@@ -71,6 +106,46 @@ export default function AccountModal({ open, onClose, account, stats, syncState,
           </p>
         </div>
 
+        {account?.googleUid ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              {account.photoURL ? (
+                <img
+                  src={account.photoURL}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-10 h-10 rounded-full object-cover border border-white/20"
+                />
+              ) : (
+                <span className="text-2xl">{account.avatar}</span>
+              )}
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-white truncate">{account.googleName ?? account.username}</div>
+                <div className="text-[11px] text-emerald-400">Signed in with Google</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void onGoogleSignOut()}
+              disabled={authBusy}
+              className="rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10 disabled:opacity-50 cursor-pointer"
+            >
+              Sign out
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => void onGoogleSignIn()}
+            disabled={authBusy}
+            className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow hover:bg-slate-100 disabled:opacity-60 cursor-pointer"
+          >
+            <GoogleIcon className="w-5 h-5" />
+            {authBusy ? 'Opening Google…' : 'Sign in with Google'}
+          </button>
+        )}
+        {authError && <p className="text-sm text-rose-400">{authError}</p>}
+
         {account && (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-cyan-400/25 bg-cyan-400/5 px-3 py-2.5">
             <div>
@@ -95,7 +170,6 @@ export default function AccountModal({ open, onClose, account, stats, syncState,
             maxLength={20}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="e.g. SkyRacer"
-            autoFocus
           />
         </label>
 

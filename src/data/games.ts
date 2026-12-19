@@ -1,20 +1,35 @@
 export type GameCategory = 'All' | 'Action' | 'Arcade' | 'Racing' | 'Casual';
 
+export interface GameControl {
+  keys: string;
+  action: string;
+}
+
 export interface PortalGame {
   id: string;
   title: string;
+  /** One-line summary, used by search. */
   tagline: string;
+  /** Full description shown on the game page. */
+  description: string;
+  /** Controls guide shown on the game page. */
+  controls: GameControl[];
   categories: Exclude<GameCategory, 'All'>[];
+  /** Short badges shown on cards, e.g. "Arcade", "Multiplayer", "3D Racing". */
+  tags: string[];
   playable: boolean;
   badge?: 'HOT';
-  /** Extra pill badges shown on the card (e.g. "COMING SOON"). */
-  badges?: string[];
   /** True for games that are announced but not yet released. */
   comingSoon?: boolean;
   /** Shown under the "New" sidebar filter. */
   isNew?: boolean;
   /** Shown under the "Trending" sidebar filter (HOT games are included too). */
   trending?: boolean;
+  featured?: boolean;
+  /** Cover image served from /public (optional — a fallback is drawn if it is missing). */
+  cover?: string;
+  /** Older titles this game used to go by, so earlier comments still show up on its page. */
+  legacyTitles?: string[];
   accentColor: string;
 }
 
@@ -25,25 +40,76 @@ export const PORTAL_GAMES: PortalGame[] = [
     id: 'crazy-bird',
     title: 'Crazy Bird',
     tagline: 'Soar across 4 dynamic realms, unlock 7 birds with special powers, and chase daily quests.',
+    description:
+      'Soar across four shifting realms — Daylight, Sunset & Night, Underwater, and Deep Space. Unlock seven unique birds in the store, master Frost Slow-Mo and Shield power-ups, complete daily quests, keep your 14-day streak rewards going, and climb the leaderboard.',
+    controls: [
+      { keys: 'Space / Click / Tap', action: 'Flap' },
+      { keys: 'C', action: 'Frost Slow-Mo' },
+      { keys: 'P', action: 'Pause' },
+    ],
     categories: ['Arcade', 'Action'],
+    tags: ['Arcade', 'Action'],
     playable: true,
     badge: 'HOT',
     trending: true,
+    featured: true,
     accentColor: '#22d3ee',
   },
   {
-    id: 'crazy-highway',
-    title: 'Crazy Highway: Traffic Limits — Multiplayer',
+    id: 'crazy-limit',
+    title: 'Crazy Limit',
     tagline:
-      'High-speed 4-lane highway traffic racer with Nitro boosts, Near-Miss combos, Car Tuning Garage & 1v1 Live Multiplayer Room Codes!',
+      'High-speed 4-lane highway traffic racer with Nitro boosts, Near-Miss combos, Car Tuning Garage & 1v1 live multiplayer room codes.',
+    description:
+      'Crazy Limit is a high-speed, first-person highway traffic racer. Weave through four lanes of traffic, chain Near-Miss combos for bonus points, and hit the Nitro to push past the limit. Tune your car in the Garage, then challenge a friend in 1v1 live multiplayer using a private room code. Crazy Limit is still in development — tell us which cars and tracks you want in the feedback section below.',
+    controls: [
+      { keys: '← → / A D', action: 'Steer (tilt or swipe on mobile)' },
+      { keys: '↑ / W', action: 'Accelerate' },
+      { keys: '↓ / S', action: 'Brake' },
+      { keys: 'Shift', action: 'Nitro boost' },
+    ],
     categories: ['Action', 'Arcade', 'Racing'],
+    tags: ['Multiplayer', '3D Racing'],
     playable: false,
     comingSoon: true,
     isNew: true,
-    badges: ['COMING SOON', 'MULTIPLAYER', '3D RACING'],
+    featured: true,
+    cover: '/crazy-limit-cover.png',
+    legacyTitles: ['Crazy Highway: Traffic Limits', 'Crazy Highway: Traffic Limits — Multiplayer'],
     accentColor: '#f97316',
   },
 ];
+
+export function getGameById(id: string): PortalGame | undefined {
+  return PORTAL_GAMES.find((g) => g.id === id);
+}
+
+export interface HomeRow {
+  id: string;
+  title: string;
+  select: (game: PortalGame) => boolean;
+}
+
+/** Horizontal rows shown on the home page (CrazyGames-style). */
+export const HOME_ROWS: HomeRow[] = [
+  { id: 'top-picks', title: 'Top Picks For You', select: () => true },
+  { id: 'featured', title: 'Featured Games', select: (g) => Boolean(g.featured) },
+  {
+    id: 'racing-multiplayer',
+    title: 'Racing & Multiplayer',
+    select: (g) => g.categories.includes('Racing') || g.tags.includes('Multiplayer'),
+  },
+  { id: 'arcade', title: 'Arcade', select: (g) => g.categories.includes('Arcade') },
+];
+
+/** True when a stored comment's game tag belongs to the given game (current or legacy title). */
+export function commentBelongsToGame(commentGame: string, gameId: string, gameTitle: string): boolean {
+  const norm = (s: string) => s.trim().toLowerCase();
+  const tag = norm(commentGame);
+  if (tag === norm(gameTitle)) return true;
+  const game = getGameById(gameId);
+  return Boolean(game?.legacyTitles?.some((t) => norm(t) === tag));
+}
 
 export interface CrazyBirdStats {
   bestScore: number;

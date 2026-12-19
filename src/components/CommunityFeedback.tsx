@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
   COMMENT_CATEGORIES,
@@ -8,15 +8,16 @@ import {
   readCachedComments,
 } from '../lib/comments';
 import type { CommunityComment } from '../lib/comments';
+import { commentBelongsToGame } from '../data/games';
 
 interface Props {
-  /** Game names offered in the "Game tag" dropdown. */
-  gameOptions: string[];
-  /** Increment to open the feedback modal from elsewhere (e.g. a header button). */
+  /** Id of the game this feedback wall belongs to (e.g. "crazy-bird"). */
+  gameId: string;
+  /** Title of the game — new comments are tagged with it, and only its comments are shown. */
+  gameTitle: string;
+  /** Increment to open the feedback modal from elsewhere (e.g. a "Suggest" button). */
   openSignal?: number;
-  /** Optional game name to preselect when the modal opens. */
-  presetGame?: string;
-  /** Player account username, auto-filled into the form. */
+  /** Player name (the Google name when signed in), auto-filled into the form. */
   defaultName?: string;
 }
 
@@ -42,23 +43,28 @@ function timeAgo(ts: number): string {
   return new Date(ts).toLocaleDateString();
 }
 
-export default function CommunityFeedback({ gameOptions, openSignal = 0, presetGame, defaultName = '' }: Props) {
-  const [comments, setComments] = useState<CommunityComment[]>(() => readCachedComments());
+export default function CommunityFeedback({ gameId, gameTitle, openSignal = 0, defaultName = '' }: Props) {
+  const [allComments, setAllComments] = useState<CommunityComment[]>(() => readCachedComments());
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
 
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [rating, setRating] = useState(5);
-  const [game, setGame] = useState(presetGame ?? gameOptions[0] ?? 'General');
   const [category, setCategory] = useState<string>(COMMENT_CATEGORIES[0]);
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  // Strictly this game's comments only.
+  const comments = useMemo(
+    () => allComments.filter((c) => commentBelongsToGame(c.game, gameId, gameTitle)),
+    [allComments, gameId, gameTitle],
+  );
+
   const refresh = useCallback(async () => {
     const result = await fetchComments();
-    setComments(result.comments);
+    setAllComments(result.comments);
     setOffline(result.offline);
     setLoading(false);
   }, []);
@@ -73,12 +79,14 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
     if (open && defaultName) setName(defaultName);
   }, [open, defaultName]);
 
+  // Only react to signal changes after mount, so a stale signal never pops the form open.
+  const lastSignal = useRef(openSignal);
   useEffect(() => {
-    if (openSignal > 0) {
-      if (presetGame) setGame(presetGame);
+    if (openSignal !== lastSignal.current) {
+      lastSignal.current = openSignal;
       setOpen(true);
     }
-  }, [openSignal, presetGame]);
+  }, [openSignal]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -93,7 +101,7 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
       await postComment({
         name: name.trim().slice(0, 40) || 'Anonymous',
         rating,
-        game,
+        game: gameTitle,
         category,
         message: cleanMsg.slice(0, 1000),
         device: detectDevice(),
@@ -113,12 +121,12 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
     'w-full rounded-lg border border-white/10 bg-slate-900/80 px-3 py-2 text-sm text-white outline-none focus:border-cyan-400';
 
   return (
-    <section id="community" className="mx-auto mt-16 w-full max-w-5xl px-4 pb-16">
+    <section id="community" className="w-full scroll-mt-24">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-white">Live Community Comments &amp; Feedback Wall</h2>
+          <h2 className="text-2xl font-bold text-white">{gameTitle} Comments &amp; Feedback</h2>
           <p className="text-sm text-slate-400">
-            Every comment from players around the world, newest first.
+            {comments.length} {comments.length === 1 ? 'comment' : 'comments'} about {gameTitle}, newest first.
             {offline && ' (Offline — showing saved comments.)'}
           </p>
         </div>
@@ -135,7 +143,7 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
         {loading && comments.length === 0 && <p className="text-slate-400">Loading comments…</p>}
         {!loading && comments.length === 0 && (
           <p className="rounded-xl border border-white/10 bg-white/5 p-6 text-center text-slate-400">
-            No comments yet — be the first to post!
+            No comments about {gameTitle} yet — be the first to post!
           </p>
         )}
         {comments.map((c) => (
@@ -143,7 +151,7 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
             <div className="flex flex-wrap items-center gap-2 text-sm">
               <strong className="text-white">{c.name}</strong>
               <Stars value={c.rating} />
-              <span className="rounded-full bg-cyan-400/15 px-2 py-0.5 text-xs text-cyan-300">{c.game}</span>
+              <span className="rounded-full bg-cyan-400/15 px-2 py-0.5 text-xs text-cyan-300">{gameTitle}</span>
               <span className="rounded-full bg-fuchsia-400/15 px-2 py-0.5 text-xs text-fuchsia-300">
                 {c.category}
               </span>
@@ -160,7 +168,7 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
           role="dialog"
           aria-modal="true"
-          aria-label="Send feedback"
+          aria-label={`Send feedback about ${gameTitle}`}
           onClick={() => setOpen(false)}
         >
           <form
@@ -169,6 +177,9 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
             className="max-h-[90vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl border border-white/10 bg-slate-950 p-5"
           >
             <h3 className="text-xl font-bold text-white">Send Feedback</h3>
+            <p className="text-xs text-slate-400">
+              Your comment will be tagged to <strong className="text-cyan-300">{gameTitle}</strong>.
+            </p>
 
             <label className="block text-xs text-slate-400">
               Player Name
@@ -193,18 +204,6 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
             </div>
 
             <label className="block text-xs text-slate-400">
-              Game
-              <select className={field} value={game} onChange={(e) => setGame(e.target.value)}>
-                {gameOptions.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-                <option value="General">General</option>
-              </select>
-            </label>
-
-            <label className="block text-xs text-slate-400">
               Category
               <select className={field} value={category} onChange={(e) => setCategory(e.target.value)}>
                 {COMMENT_CATEGORIES.map((c) => (
@@ -223,7 +222,7 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
                 maxLength={1000}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Tell us what you think, or suggest cars and tracks…"
+                placeholder={`Tell us what you think about ${gameTitle}…`}
               />
             </label>
 

@@ -1,5 +1,16 @@
 import type { CrazyBirdStats } from '../data/games';
 
+/** Firebase project config (public by design — access is controlled by Firebase security rules). */
+export const firebaseConfig = {
+  apiKey: 'AIzaSyB_Kn-NT0qJ8Iijk8KOitWWSgD-oAinD9g',
+  authDomain: 'crazytg-games.firebaseapp.com',
+  databaseURL: 'https://crazytg-games-default-rtdb.asia-southeast1.firebasedatabase.app',
+  projectId: 'crazytg-games',
+  storageBucket: 'crazytg-games.firebasestorage.app',
+  messagingSenderId: '145909024758',
+  appId: '1:145909024758:web:3c0ad0beab1ec78fd6a9d7',
+};
+
 /** Your existing Firebase Realtime Database (REST API, no SDK needed). */
 export const DB_URL = 'https://crazytg-games-default-rtdb.asia-southeast1.firebasedatabase.app';
 export const PLAYERS_URL = `${DB_URL}/players.json`;
@@ -17,12 +28,19 @@ export interface PlayerAccount {
   avatar: string;
   /** Display form, e.g. "#TG-AB12". */
   friendCode: string;
+  /** Set when the account is linked to a Google sign-in. */
+  googleUid?: string;
+  /** Full Google display name (used to auto-fill feedback). */
+  googleName?: string;
+  /** Google profile photo URL. */
+  photoURL?: string;
 }
 
 export interface PublicPlayer {
   username: string;
   friendCode: string;
   avatar: string;
+  photoURL?: string;
   bestScore: number;
   coins: number;
   lastSeen: number;
@@ -112,13 +130,25 @@ export function readAccount(): PlayerAccount | null {
     if (!isRecord(v)) return null;
     const key = typeof v.friendCode === 'string' ? normalizeCode(v.friendCode) : null;
     if (!key || typeof v.username !== 'string' || !v.username.trim()) return null;
-    return {
+    const account: PlayerAccount = {
       username: v.username.trim().slice(0, 20),
       avatar: typeof v.avatar === 'string' && v.avatar ? v.avatar : AVATARS[0],
       friendCode: toDisplayCode(key),
     };
+    if (typeof v.googleUid === 'string' && v.googleUid) account.googleUid = v.googleUid;
+    if (typeof v.googleName === 'string' && v.googleName) account.googleName = v.googleName.slice(0, 40);
+    if (typeof v.photoURL === 'string' && v.photoURL) account.photoURL = v.photoURL;
+    return account;
   } catch {
     return null;
+  }
+}
+
+export function clearAccount(): void {
+  try {
+    localStorage.removeItem(ACCOUNT_KEY);
+  } catch {
+    /* storage unavailable — ignore */
   }
 }
 
@@ -130,6 +160,201 @@ export function writeAccount(account: PlayerAccount): void {
   }
 }
 
+/* ───────────── Google sign-in (Firebase Auth loaded from the official ESM CDN) ─────────────
+ * Nothing is added to package.json: the Firebase modules are imported in the browser at
+ * runtime from gstatic, so Vercel builds without the `firebase` npm package.
+ */
+
+const FIREBASE_VERSION = '11.0.2';
+const FIREBASE_APP_URL = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js`;
+const FIREBASE_AUTH_URL = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-auth.js`;
+
+interface FirebaseUserLike {
+  uid: string;
+  displayName: string | null;
+  photoURL: string | null;
+  email: string | null;
+}
+
+interface FirebaseAppModule {
+  initializeApp(config: Record<string, string>): unknown;
+  getApps(): unknown[];
+  getApp(): unknown;
+}
+
+interface FirebaseAuthModule {
+  getAuth(app: unknown): unknown;
+  GoogleAuthProvider: new () => { setCustomParameters(params: Record<string, string>): void };
+  signInWithPopup(auth: unknown, provider: unknown): Promise<{ user: FirebaseUserLike }>;
+  onAuthStateChanged(
+    auth: unknown,
+    next: (user: FirebaseUserLike | null) => void,
+    error?: (e: unknown) => void,
+  ): () => void;
+  signOut(auth: unknown): Promise<void>;
+  setPersistence(auth: unknown, persistence: unknown): Promise<void>;
+  browserLocalPersistence: unknown;
+}
+
+interface FirebaseHandles {
+  auth: unknown;
+  authMod: FirebaseAuthModule;
+}
+
+export interface GoogleUser {
+  uid: string;
+  displayName: string;
+  photoURL: string;
+  email: string;
+}
+
+async function importFromCdn<T>(url: string): Promise<T> {
+  // `url` is a variable so Vite/TypeScript leave this as a real browser-side dynamic import.
+  const mod: unknown = await import(/* @vite-ignore */ url);
+  return mod as T;
+}
+
+let firebasePromise: Promise<FirebaseHandles> | null = null;
+
+function loadFirebase(): Promise<FirebaseHandles> {
+  if (!firebasePromise) {
+    firebasePromise = (async () => {
+      const [appMod, authMod] = await Promise.all([
+        importFromCdn<FirebaseAppModule>(FIREBASE_APP_URL),
+        importFromCdn<FirebaseAuthModule>(FIREBASE_AUTH_URL),
+      ]);
+      const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
+      const auth = authMod.getAuth(app);
+      try {
+        await authMod.setPersistence(auth, authMod.browserLocalPersistence);
+      } catch {
+        /* keep the SDK default persistence */
+      }
+      return { auth, authMod };
+    })().catch((err: unknown) => {
+      firebasePromise = null; // allow a retry on the next call
+      throw err;
+    });
+  }
+  return firebasePromise;
+}
+
+function toGoogleUser(u: FirebaseUserLike): GoogleUser {
+  const email = u.email ?? '';
+  return {
+    uid: u.uid,
+    displayName: (u.displayName ?? '').trim() || email.split('@')[0] || 'Player',
+    photoURL: u.photoURL ?? '',
+    email,
+  };
+}
+
+/** Opens the Google popup. Auth state is then delivered through `subscribeGoogleAuth`. */
+export async function signInWithGoogle(): Promise<GoogleUser> {
+  const { auth, authMod } = await loadFirebase();
+  const provider = new authMod.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const cred = await authMod.signInWithPopup(auth, provider);
+  return toGoogleUser(cred.user);
+}
+
+export async function signOutGoogle(): Promise<void> {
+  const { auth, authMod } = await loadFirebase();
+  await authMod.signOut(auth);
+}
+
+/**
+ * Persistent auth listener (onAuthStateChanged). Returns an unsubscribe function.
+ * If Firebase cannot be loaded (offline), the callback is simply never called.
+ */
+export function subscribeGoogleAuth(callback: (user: GoogleUser | null) => void): () => void {
+  let cancelled = false;
+  let unsubscribe: (() => void) | null = null;
+  void loadFirebase()
+    .then(({ auth, authMod }) => {
+      if (cancelled) return;
+      unsubscribe = authMod.onAuthStateChanged(auth, (u) => callback(u ? toGoogleUser(u) : null));
+    })
+    .catch(() => {
+      /* offline or blocked — keep whatever account is stored locally */
+    });
+  return () => {
+    cancelled = true;
+    if (unsubscribe) unsubscribe();
+  };
+}
+
+/** Turns a Firebase Auth error into a short, readable message. */
+export function describeAuthError(err: unknown): string {
+  const code = isRecord(err) && typeof err.code === 'string' ? err.code : '';
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'The sign-in window was closed before finishing.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the sign-in popup. Allow popups for this site and try again.';
+    case 'auth/unauthorized-domain':
+      return 'This website is not an authorised domain in Firebase Authentication yet.';
+    case 'auth/operation-not-allowed':
+      return 'Google sign-in is not enabled in the Firebase console yet.';
+    case 'auth/network-request-failed':
+      return 'Network error — check your connection and try again.';
+    default:
+      return 'Google sign-in failed. Please try again.';
+  }
+}
+
+const googleLinkUrl = (uid: string) => `${DB_URL}/googleLinks/${encodeURIComponent(uid)}.json`;
+
+/**
+ * Builds the player account for a Google user. The friend code is stable:
+ * same device → kept; another device → looked up in `googleLinks/{uid}`; an existing guest
+ * account is upgraded in place so friends are not lost; otherwise a new code is created.
+ */
+export async function resolveGoogleAccount(user: GoogleUser, existing: PlayerAccount | null): Promise<PlayerAccount> {
+  let friendCode: string | null = null;
+
+  if (existing && existing.googleUid === user.uid) {
+    friendCode = existing.friendCode;
+  } else {
+    try {
+      const res = await fetch(googleLinkUrl(user.uid), { cache: 'no-store' });
+      if (res.ok) {
+        const linked: unknown = await res.json();
+        const key = typeof linked === 'string' ? normalizeCode(linked) : null;
+        if (key) friendCode = toDisplayCode(key);
+      }
+    } catch {
+      /* offline — fall through */
+    }
+    if (!friendCode && existing && !existing.googleUid) friendCode = existing.friendCode;
+    if (!friendCode) friendCode = await createFriendCode();
+  }
+
+  const keep = existing && existing.googleUid === user.uid ? existing : null;
+  const account: PlayerAccount = {
+    username: user.displayName.slice(0, 20),
+    avatar: keep?.avatar ?? existing?.avatar ?? AVATARS[0],
+    friendCode,
+    googleUid: user.uid,
+    googleName: user.displayName.slice(0, 40),
+    ...(user.photoURL ? { photoURL: user.photoURL } : {}),
+  };
+  // Keep a username the player customised on this account.
+  if (keep && keep.username && keep.username !== keep.googleName?.slice(0, 20)) account.username = keep.username;
+
+  try {
+    await fetch(googleLinkUrl(user.uid), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(codeKey(friendCode)),
+    });
+  } catch {
+    /* link will be written on the next sign-in */
+  }
+  return account;
+}
+
 /* ───────────── Firebase: public profiles ───────────── */
 
 function parsePlayer(key: string, v: unknown): PublicPlayer | null {
@@ -139,6 +364,7 @@ function parsePlayer(key: string, v: unknown): PublicPlayer | null {
     username: typeof v.username === 'string' && v.username.trim() ? v.username.trim().slice(0, 20) : 'Player',
     friendCode: toDisplayCode(code),
     avatar: typeof v.avatar === 'string' && v.avatar ? v.avatar : AVATARS[0],
+    ...(typeof v.photoURL === 'string' && v.photoURL ? { photoURL: v.photoURL } : {}),
     bestScore: num(v.bestScore),
     coins: num(v.coins),
     lastSeen: num(v.lastSeen),
@@ -151,6 +377,7 @@ export async function publishProfile(account: PlayerAccount, stats: CrazyBirdSta
     username: account.username,
     friendCode: account.friendCode,
     avatar: account.avatar,
+    ...(account.photoURL ? { photoURL: account.photoURL } : {}),
     bestScore: stats.bestScore,
     coins: stats.coins,
     lastSeen: Date.now(),
@@ -236,9 +463,9 @@ export function mergeFriendProfiles(friends: Friend[], players: PublicPlayer[]):
   });
 }
 
-/* ───────────── Multiplayer invites (Crazy Highway: Traffic Limits) ───────────── */
+/* ───────────── Multiplayer invites (Crazy Limit) ───────────── */
 
-export const HIGHWAY_TITLE = 'Crazy Highway: Traffic Limits';
+export const HIGHWAY_TITLE = 'Crazy Limit';
 
 /** POSTs an invite to `invites/{friendCode}.json` and returns the room code. */
 export async function sendInvite(from: PlayerAccount, toFriendCode: string): Promise<string> {

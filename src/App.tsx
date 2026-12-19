@@ -47,7 +47,7 @@ import {
   subscribeGoogleAuth,
   writeAccount,
 } from './lib/players';
-import type { GameInvite, PlayerAccount, PublicPlayer } from './lib/players';
+import type { GameInvite, GoogleUser, PlayerAccount, PublicPlayer } from './lib/players';
 import { buildNotices, readReadIds, writeReadIds } from './lib/tgbot';
 
 const NAV_TITLES: Record<NavKey, string> = {
@@ -385,6 +385,10 @@ export default function App() {
 
   // Player account, Google sign-in, friends & TG-Bot
   const [account, setAccount] = useState<PlayerAccount | null>(() => readAccount());
+  // Keep the Firebase identity separate from the database-linked player profile.
+  // This lets the header reflect a successful Google login immediately, even if
+  // the Realtime Database profile-link request is slow or temporarily unavailable.
+  const [googleAuthUser, setGoogleAuthUser] = useState<GoogleUser | null>(null);
   const [syncState, setSyncState] = useState<SyncState>('idle');
   const [accountOpen, setAccountOpen] = useState(false);
   const [friendsOpen, setFriendsOpen] = useState(false);
@@ -428,7 +432,8 @@ export default function App() {
   // duplicate profile creation if Firebase reports the same sign-in twice.
   const lastLinkedGoogleUid = useRef<string | null>(null);
   const profileRequest = useRef(0);
-  const applyGoogleAuthUser = useCallback((user: Parameters<typeof resolveGoogleAccount>[0] | null) => {
+  const applyGoogleAuthUser = useCallback((user: GoogleUser | null) => {
+    setGoogleAuthUser(user);
     setAuthBusy(false);
     setAuthError('');
 
@@ -687,7 +692,10 @@ export default function App() {
     if (bird) openGame(bird);
   };
 
-  const accountLabel = account ? (account.googleName ?? account.username) : 'Sign Up';
+  const accountLabel = googleAuthUser?.displayName
+    ?? (account ? (account.googleName ?? account.username) : 'Sign Up');
+  const accountPhotoURL = googleAuthUser?.photoURL || account?.photoURL || '';
+  const isGoogleSignedIn = Boolean(googleAuthUser || account?.googleUid);
 
   return (
     <div id="top" className="min-h-screen flex flex-col bg-[#080c18] text-slate-100">
@@ -822,7 +830,7 @@ export default function App() {
               <span className="hidden md:inline">Friends</span>
             </button>
 
-            {!account?.googleUid && (
+            {!isGoogleSignedIn && (
               <button
                 type="button"
                 onClick={() => void handleGoogleSignIn()}
@@ -840,12 +848,12 @@ export default function App() {
               type="button"
               onClick={() => setAccountOpen(true)}
               aria-label={account ? `Account: ${accountLabel}` : 'Create account'}
-              title={account ? `${accountLabel} ${account.friendCode}` : 'Create account'}
+              title={account ? `${accountLabel} ${account.friendCode}` : (googleAuthUser ? accountLabel : 'Create account')}
               className="inline-flex items-center gap-1.5 p-2 sm:px-3 rounded-xl text-slate-200 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-400"
             >
-              {account?.photoURL ? (
+              {accountPhotoURL ? (
                 <img
-                  src={account.photoURL}
+                  src={accountPhotoURL}
                   alt=""
                   referrerPolicy="no-referrer"
                   className="w-6 h-6 rounded-full object-cover border border-white/20"

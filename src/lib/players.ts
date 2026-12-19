@@ -231,11 +231,13 @@ async function initializeFirebase(): Promise<FirebaseHandles> {
   const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
   const auth = authMod.getAuth(app);
 
-  // Start persistence setup eagerly. browserLocalPersistence is also Firebase Auth's
-  // normal browser default; do not await here because popup opening must stay synchronous.
-  void authMod.setPersistence(auth, authMod.browserLocalPersistence).catch(() => {
-    /* Keep Firebase Auth's default persistence if browser storage is unavailable. */
-  });
+  // Finish persistence initialization before React subscribes or redirect results
+  // are consumed. This avoids racing Firebase's first auth-state restoration.
+  try {
+    await authMod.setPersistence(auth, authMod.browserLocalPersistence);
+  } catch {
+    // Keep Firebase Auth's default persistence if browser storage is unavailable.
+  }
 
   return { auth, authMod };
 }

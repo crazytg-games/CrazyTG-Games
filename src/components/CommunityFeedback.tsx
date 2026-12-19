@@ -16,6 +16,8 @@ interface Props {
   openSignal?: number;
   /** Optional game name to preselect when the modal opens. */
   presetGame?: string;
+  /** Player account username, auto-filled into the form. */
+  defaultName?: string;
 }
 
 function Stars({ value }: { value: number }) {
@@ -40,7 +42,7 @@ function timeAgo(ts: number): string {
   return new Date(ts).toLocaleDateString();
 }
 
-export default function CommunityFeedback({ gameOptions, openSignal = 0, presetGame }: Props) {
+export default function CommunityFeedback({ gameOptions, openSignal = 0, presetGame, defaultName = '' }: Props) {
   const [comments, setComments] = useState<CommunityComment[]>(() => readCachedComments());
   const [loading, setLoading] = useState(true);
   const [offline, setOffline] = useState(false);
@@ -66,6 +68,10 @@ export default function CommunityFeedback({ gameOptions, openSignal = 0, presetG
     const timer = window.setInterval(() => void refresh(), 30000);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    if (open && defaultName) setName(defaultName);
+  }, [open, defaultName]);
 
   useEffect(() => {
     if (openSignal > 0) {

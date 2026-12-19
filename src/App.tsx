@@ -1,18 +1,46 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Flame, Gamepad2, Play, Search, Trophy, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bell, Flame, Gamepad2, Menu, Play, Search, Trophy, Users, X } from 'lucide-react';
 import { ArcadeModal } from './components/ArcadeModal';
 import { CrazyBirdHeroArt, GameCardArtwork } from './components/GameArtwork';
-import { JoystickLogo } from './components/JoystickLogo';
 import CommunityFeedback from './components/CommunityFeedback';
 import InDevelopmentModal from './components/InDevelopmentModal';
+import SideNav from './components/SideNav';
+import type { NavKey } from './components/SideNav';
+import AccountModal from './components/AccountModal';
+import type { SyncState } from './components/AccountModal';
+import FriendsModal from './components/FriendsModal';
+import TGBotPanel from './components/TGBotPanel';
 import {
   PORTAL_CATEGORIES,
   PORTAL_GAMES,
   readCrazyBirdStats,
+  readRecentGames,
+  recordGamePlayed,
   type CrazyBirdStats,
   type GameCategory,
   type PortalGame,
 } from './data/games';
+import {
+  createFriendCode,
+  fetchInvites,
+  fetchPlayers,
+  publishProfile,
+  readAccount,
+  writeAccount,
+} from './lib/players';
+import type { GameInvite, PlayerAccount, PublicPlayer } from './lib/players';
+import { buildNotices, readReadIds, writeReadIds } from './lib/tgbot';
+
+const NAV_TITLES: Record<NavKey, string> = {
+  home: 'All',
+  recent: 'Recently Played',
+  new: 'New',
+  trending: 'Trending',
+  Action: 'Action',
+  Arcade: 'Arcade',
+  Racing: 'Racing',
+  Casual: 'Casual',
+};
 
 export default function App() {
   const [selectedCategory, setSelectedCategory] = useState<GameCategory>('All');
@@ -22,6 +50,22 @@ export default function App() {
   const [devGame, setDevGame] = useState<PortalGame | null>(null);
   const [feedbackSignal, setFeedbackSignal] = useState(0);
   const [feedbackGame, setFeedbackGame] = useState<string | undefined>(undefined);
+
+  // Sidebar navigation
+  const [activeNav, setActiveNav] = useState<NavKey>('home');
+  const [navOpen, setNavOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [recentIds, setRecentIds] = useState<string[]>(() => readRecentGames());
+
+  // Player account, friends & TG-Bot
+  const [account, setAccount] = useState<PlayerAccount | null>(() => readAccount());
+  const [syncState, setSyncState] = useState<SyncState>('idle');
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  const [botOpen, setBotOpen] = useState(false);
+  const [players, setPlayers] = useState<PublicPlayer[]>([]);
+  const [invites, setInvites] = useState<GameInvite[]>([]);
+  const [readIds, setReadIds] = useState<string[]>(() => readReadIds());
 
   const refreshStats = () => {
     setStats(readCrazyBirdStats());
@@ -33,12 +77,105 @@ export default function App() {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  // Publish the public profile to Firebase and keep `lastSeen` fresh (Online = seen within 5 minutes).
+  const publish = useCallback(async (acc: PlayerAccount) => {
+    setSyncState('syncing');
+    try {
+      await publishProfile(acc, readCrazyBirdStats());
+      setSyncState('ok');
+    } catch {
+      setSyncState('error');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!account) return;
+    void publish(account);
+    const timer = window.setInterval(() => void publish(account), 120000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void publish(account);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [account, stats.bestScore, stats.coins, publish]);
+
+  // Poll live player data + incoming multiplayer invites for TG-Bot rival alerts.
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const list = await fetchPlayers();
+        if (!cancelled) setPlayers(list);
+      } catch {
+        /* offline — keep last data */
+      }
+      if (account) {
+        try {
+          const inv = await fetchInvites(account.friendCode);
+          if (!cancelled) setInvites(inv);
+        } catch {
+          /* offline — keep last data */
+        }
+      } else if (!cancelled) {
+        setInvites([]);
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 60000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [account]);
+
+  const notices = useMemo(
+    () => buildNotices({ account, stats, players, invites, now: Date.now() }),
+    // readIds is included so the streak/reset text refreshes whenever the panel is used
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [account, stats, players, invites, readIds],
+  );
+  const unreadCount = notices.filter((n) => !readIds.includes(n.id)).length;
+
+  const markAllRead = () => {
+    const next = Array.from(new Set([...readIds, ...notices.map((n) => n.id)]));
+    setReadIds(next);
+    writeReadIds(next);
+  };
+
+  const closeBot = () => {
+    markAllRead();
+    setBotOpen(false);
+  };
+
+  const handleSaveAccount = async (username: string, avatar: string) => {
+    try {
+      const next: PlayerAccount = account
+        ? { ...account, username, avatar }
+        : { username, avatar, friendCode: await createFriendCode() };
+      writeAccount(next);
+      setAccount(next); // the effect above publishes it to Firebase
+    } catch {
+      setSyncState('error');
+    }
+  };
+
+  const toggleNav = () => {
+    if (window.matchMedia('(min-width: 1024px)').matches) setNavOpen((v) => !v);
+    else setDrawerOpen((v) => !v);
+  };
+
   const filteredGames = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     return PORTAL_GAMES.filter((game) => {
       const matchesCategory =
         selectedCategory === 'All' || game.categories.includes(selectedCategory);
       if (!matchesCategory) return false;
+      if (activeNav === 'recent' && !recentIds.includes(game.id)) return false;
+      if (activeNav === 'new' && !game.isNew) return false;
+      if (activeNav === 'trending' && !game.trending && game.badge !== 'HOT') return false;
       if (!query) return true;
       return (
         game.title.toLowerCase().includes(query) ||
@@ -46,9 +183,10 @@ export default function App() {
         game.categories.some((cat) => cat.toLowerCase().includes(query))
       );
     });
-  }, [selectedCategory, searchQuery]);
+  }, [selectedCategory, searchQuery, activeNav, recentIds]);
 
   const openCrazyBird = () => {
+    setRecentIds(recordGamePlayed('crazy-bird'));
     setIsArcadeOpen(true);
   };
 
@@ -59,6 +197,7 @@ export default function App() {
 
   const handleCategoryNavigate = (category: GameCategory) => {
     setSelectedCategory(category);
+    setActiveNav(category === 'All' ? 'home' : category);
     const section = document.getElementById('games-catalog');
     if (section) {
       section.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -82,7 +221,20 @@ export default function App() {
     }, 50);
   };
 
+  const handleNavSelect = (key: NavKey) => {
+    setActiveNav(key);
+    setSelectedCategory(key === 'Action' || key === 'Arcade' || key === 'Racing' || key === 'Casual' ? key : 'All');
+    if (key === 'home') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    window.setTimeout(() => {
+      document.getElementById('games-catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 30);
+  };
+
   const clearFilters = () => {
+    setActiveNav('home');
     setSelectedCategory('All');
     setSearchQuery('');
   };
@@ -91,20 +243,41 @@ export default function App() {
     <div id="top" className="min-h-screen flex flex-col bg-[#080c18] text-slate-100">
       {/* Glowing Neon Top Navbar */}
       <header className="sticky top-0 z-40 bg-[#090e1d]/92 backdrop-blur-md border-b border-cyan-400/25 shadow-[0_6px_30px_rgba(34,211,238,0.12)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4 sm:gap-6">
-          {/* Brand wordmark + custom neon SVG joystick logo */}
-          <a
-            href="#top"
-            className="flex items-center gap-3 whitespace-nowrap shrink-0 group focus-visible:outline-2 focus-visible:outline-cyan-400 rounded-lg"
-          >
-            <JoystickLogo className="w-9 h-9 transition-transform duration-200 group-hover:scale-105 drop-shadow-[0_0_12px_rgba(34,211,238,0.5)]" />
-            <span className="font-display text-xl font-extrabold tracking-tight text-white">
-              CrazyTG <span className="text-cyan-400">Games</span>
-            </span>
-          </a>
+        <div className="px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-5">
+          <div className="flex items-center gap-3 shrink-0">
+            {/* Sidebar toggle */}
+            <button
+              type="button"
+              onClick={toggleNav}
+              aria-label="Toggle navigation menu"
+              title="Menu"
+              className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-400"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+
+            {/* Brand wordmark + custom TG logo */}
+            <a
+              href="#top"
+              className="flex items-center gap-3 whitespace-nowrap shrink-0 group focus-visible:outline-2 focus-visible:outline-cyan-400 rounded-lg"
+            >
+              <img
+                src="/tg-logo.png"
+                alt="CrazyTG Games"
+                className="w-9 h-9 rounded-xl object-cover shadow-[0_0_15px_rgba(168,85,247,0.5)]"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = '/favicon.svg';
+                }}
+              />
+              <span className="font-display text-xl font-extrabold tracking-tight text-white">
+                CrazyTG <span className="text-cyan-400">Games</span>
+              </span>
+            </a>
+          </div>
 
           {/* Concise single-line navigation links */}
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-300" aria-label="Portal Navigation">
+          <nav className="hidden xl:flex items-center gap-6 text-sm font-semibold text-slate-300" aria-label="Portal Navigation">
             <a
               href="#top"
               className="hover:text-cyan-300 hover:underline underline-offset-8 decoration-cyan-400/70 transition-colors whitespace-nowrap shrink-0"
@@ -211,12 +384,50 @@ export default function App() {
             )}
           </form>
 
-          {/* Primary CTA */}
-          <div className="flex items-center shrink-0">
+          {/* Account, Friends, TG-Bot & Primary CTA */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setFriendsOpen(true)}
+              aria-label="Friends"
+              title="Friends"
+              className="inline-flex items-center gap-1.5 p-2 sm:px-3 rounded-xl text-slate-200 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-400"
+            >
+              <Users className="w-4 h-4" />
+              <span className="hidden md:inline">Friends</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAccountOpen(true)}
+              aria-label={account ? `Account: ${account.username}` : 'Create account'}
+              title={account ? `${account.username} ${account.friendCode}` : 'Create account'}
+              className="inline-flex items-center gap-1.5 p-2 sm:px-3 rounded-xl text-slate-200 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-bold transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-400"
+            >
+              <span className="text-base leading-none">{account ? account.avatar : '👤'}</span>
+              <span className="hidden md:inline max-w-[7rem] truncate">{account ? account.username : 'Sign Up'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setBotOpen((v) => !v)}
+              aria-label={`TG-Bot notifications${unreadCount > 0 ? `, ${unreadCount} unread` : ''}`}
+              title="TG-Bot"
+              className="relative p-2 rounded-xl bg-white/5 hover:bg-white/10 border border-cyan-400/30 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-400"
+            >
+              <span className="text-lg leading-none" aria-hidden="true">🤖</span>
+              <Bell className="w-3 h-3 text-cyan-300 absolute -bottom-0.5 -left-0.5 fill-cyan-300/30" aria-hidden="true" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-[1.15rem] h-[1.15rem] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-[0_0_10px_rgba(244,63,94,0.7)]">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+
             <button
               type="button"
               onClick={openCrazyBird}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-display font-extrabold text-sm shadow-[0_0_22px_rgba(34,211,238,0.38)] hover:brightness-110 active:translate-y-px transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-white"
+              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 font-display font-extrabold text-sm shadow-[0_0_22px_rgba(34,211,238,0.38)] hover:brightness-110 active:translate-y-px transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-white"
             >
               <Play className="w-4 h-4 fill-slate-950" />
               <span>Play Now</span>
@@ -225,6 +436,15 @@ export default function App() {
         </div>
       </header>
 
+      <div className="flex flex-1 min-w-0">
+        <SideNav
+          active={activeNav}
+          onSelect={handleNavSelect}
+          desktopOpen={navOpen}
+          drawerOpen={drawerOpen}
+          onCloseDrawer={() => setDrawerOpen(false)}
+        />
+        <div className="flex-1 min-w-0 flex flex-col">
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-16 space-y-10">
         {/* Mobile Search Bar */}
         <div className="sm:hidden relative">
@@ -342,7 +562,7 @@ export default function App() {
                 Arcade Catalog
               </h2>
               <p className="text-sm text-slate-400 tabular-nums">
-                {filteredGames.length} {filteredGames.length === 1 ? 'game' : 'games'} in {selectedCategory}
+                {filteredGames.length} {filteredGames.length === 1 ? 'game' : 'games'} in {activeNav === 'home' ? selectedCategory : NAV_TITLES[activeNav]}
               </p>
             </div>
 
@@ -361,7 +581,7 @@ export default function App() {
                       type="button"
                       role="tab"
                       aria-selected={isActive}
-                      onClick={() => setSelectedCategory(category)}
+                      onClick={() => handleCategoryNavigate(category)}
                       className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-cyan-400 ${
                         isActive
                           ? 'bg-gradient-to-r from-cyan-400 to-sky-500 text-slate-950 shadow-[0_0_18px_rgba(34,211,238,0.35)]'
@@ -490,7 +710,9 @@ export default function App() {
                 No games found
               </p>
               <p className="text-sm text-slate-400">
-                Try clearing your search or switching back to All games.
+                {activeNav === 'recent' && !searchQuery.trim()
+                  ? 'Launch a game and it will show up here.'
+                  : 'Try clearing your search or switching back to All games.'}
               </p>
               <button
                 type="button"
@@ -508,6 +730,7 @@ export default function App() {
           gameOptions={PORTAL_GAMES.map((g) => g.title)}
           openSignal={feedbackSignal}
           presetGame={feedbackGame}
+          defaultName={account?.username}
         />
       </main>
 
@@ -515,7 +738,15 @@ export default function App() {
       <footer className="border-t border-white/10 bg-[#060912]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-5">
           <div className="flex items-center gap-3">
-            <JoystickLogo className="w-7 h-7" />
+            <img
+              src="/tg-logo.png"
+              alt="CrazyTG Games"
+              className="w-9 h-9 rounded-xl object-cover shadow-[0_0_15px_rgba(168,85,247,0.5)]"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = '/favicon.svg';
+              }}
+            />
             <div className="text-sm">
               <span className="font-display font-extrabold text-white">CrazyTG Games</span>
               <span aria-hidden="true" className="mx-2 text-slate-600">·</span>
@@ -539,12 +770,31 @@ export default function App() {
           </div>
         </div>
       </footer>
+        </div>
+      </div>
 
       {/* Full Playable Crazy Bird Arcade Modal */}
       <ArcadeModal isOpen={isArcadeOpen} onClose={closeCrazyBird} />
 
       {/* "In Development" banner for upcoming games */}
       <InDevelopmentModal game={devGame} onClose={() => setDevGame(null)} onSuggest={handleSuggest} />
+
+      {/* Player account, friends & TG-Bot */}
+      <AccountModal
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        account={account}
+        stats={stats}
+        syncState={syncState}
+        onSave={handleSaveAccount}
+      />
+      <FriendsModal
+        open={friendsOpen}
+        onClose={() => setFriendsOpen(false)}
+        account={account}
+        onNeedAccount={() => setAccountOpen(true)}
+      />
+      <TGBotPanel open={botOpen} onClose={closeBot} notices={notices} readIds={readIds} onMarkAllRead={markAllRead} />
     </div>
   );
 }

@@ -3,7 +3,7 @@ import type { CrazyBirdStats } from '../data/games';
 /** Firebase project config (public by design — access is controlled by Firebase security rules). */
 export const firebaseConfig = {
   apiKey: 'AIzaSyB_Kn-NT0qJ8Iijk8KOitWWSgD-oAinD9g',
-  authDomain: 'crazytg-games.firebaseapp.com',
+  authDomain: 'crazytg-games.firebaseapp.com', // overridden at runtime when the /__/auth proxy is live (see chooseAuthDomain)
   databaseURL: 'https://crazytg-games-default-rtdb.asia-southeast1.firebasedatabase.app',
   projectId: 'crazytg-games',
   storageBucket: 'crazytg-games.firebasestorage.app',
@@ -160,17 +160,32 @@ export function writeAccount(account: PlayerAccount): void {
   }
 }
 
-/* ───────────── Google sign-in (Firebase Auth loaded eagerly from the official ESM CDN) ─────────────
- * Firebase remains loaded from Google's official ESM CDN, so the existing Vercel build
- * does not need a new npm dependency or any Firebase configuration changes.
- * Top-level initialization ensures the SDK and Auth instance are ready before a user
- * can click the sign-in button. The popup API is therefore invoked before the first
- * await in signInWithGoogle(), preserving the browser's user-activation gesture.
+/* ───────────── Google sign-in (Firebase Auth loaded from the official ESM CDN) ─────────────
+ * Why sign-in used to "succeed" at Google but never create a Firebase user:
+ * with `authDomain` on a different origin than the site (firebaseapp.com vs vercel.app),
+ * modern browsers partition that cross-site iframe's storage, so the page returning from
+ * Google can never read the sign-in result. `signInWithIdp` is then never called, no user
+ * is created, and `getRedirectResult()` quietly resolves to null.
+ * Fix (Firebase "redirect best practices"):
+ *   1. Popup sign-in is the primary flow (it does not depend on cross-site storage).
+ *   2. When `/__/auth/*` is proxied through this site (see vercel.json), `authDomain` is
+ *      the site's own host, which makes redirect sign-in same-origin and reliable too.
+ *      The proxy is probed at startup; if it is not serving Firebase's helper files we
+ *      fall back to the Firebase domain instead of pointing at a broken proxy.
+ *   3. A redirect that returns without a user is reported as an error, never silently.
  */
 
 const FIREBASE_VERSION = '11.0.2';
 const FIREBASE_APP_URL = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-app.js`;
 const FIREBASE_AUTH_URL = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/firebase-auth.js`;
+
+/** Hosts that proxy `/__/auth/*` to Firebase (vercel.json) and are authorised in Firebase + Google Cloud. */
+const PROXIED_AUTH_HOSTS = ['crazytg-games.vercel.app'];
+/** Where Firebase hosts its auth helper pages; always valid and authorised. */
+const DEFAULT_AUTH_DOMAIN = 'crazytg-games.firebaseapp.com';
+/** sessionStorage flag set just before a redirect sign-in starts. */
+const REDIRECT_PENDING_KEY = 'crazytgAuthRedirectPendingV1';
+const REDIRECT_PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 
 interface FirebaseUserLike {
   uid: string;
@@ -201,13 +216,12 @@ interface FirebaseAuthModule {
     error?: (e: unknown) => void,
   ): () => void;
   signOut(auth: unknown): Promise<void>;
-  setPersistence(auth: unknown, persistence: unknown): Promise<void>;
-  browserLocalPersistence: unknown;
 }
 
 interface FirebaseHandles {
   auth: unknown;
   authMod: FirebaseAuthModule;
+  authDomain: string;
 }
 
 export interface GoogleUser {
@@ -223,53 +237,76 @@ async function importFromCdn<T>(url: string): Promise<T> {
   return mod as T;
 }
 
+/**
+ * True when this site really serves Firebase's auth helper files at `/__/auth/*`
+ * (i.e. the reverse proxy in vercel.json is live). A missing proxy answers 404 or
+ * the SPA's HTML, so we require a 200 with a JavaScript content type.
+ */
+async function isAuthProxyWorking(): Promise<boolean> {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    const res = await fetch('/__/auth/iframe.js', { cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(timer);
+    const type = res.headers.get('content-type') ?? '';
+    return res.ok && /javascript|ecmascript/i.test(type);
+  } catch {
+    return false;
+  }
+}
+
+async function chooseAuthDomain(): Promise<string> {
+  if (typeof location !== 'undefined' && PROXIED_AUTH_HOSTS.includes(location.hostname)) {
+    if (await isAuthProxyWorking()) return location.host;
+    console.warn(
+      '[CrazyTG auth] /__/auth/* is not being proxied to Firebase on this site; using',
+      DEFAULT_AUTH_DOMAIN,
+      'instead. Popup sign-in still works; check vercel.json is deployed.',
+    );
+  }
+  return DEFAULT_AUTH_DOMAIN;
+}
+
 async function initializeFirebase(): Promise<FirebaseHandles> {
-  const [appMod, authMod] = await Promise.all([
+  const [appMod, authMod, authDomain] = await Promise.all([
     importFromCdn<FirebaseAppModule>(FIREBASE_APP_URL),
     importFromCdn<FirebaseAuthModule>(FIREBASE_AUTH_URL),
+    chooseAuthDomain(),
   ]);
-  const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
+  const app =
+    appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp({ ...firebaseConfig, authDomain });
+  // getAuth() uses Firebase's default persistence (IndexedDB, then localStorage) and
+  // registers the popup/redirect resolver, which also completes any pending redirect.
   const auth = authMod.getAuth(app);
-
-  // Finish persistence initialization before React subscribes or redirect results
-  // are consumed. This avoids racing Firebase's first auth-state restoration.
-  try {
-    await authMod.setPersistence(auth, authMod.browserLocalPersistence);
-  } catch {
-    // Keep Firebase Auth's default persistence if browser storage is unavailable.
-  }
-
-  return { auth, authMod };
+  return { auth, authMod, authDomain };
 }
 
-// Top-level await completes module initialization before importing components can render.
-// Capture initialization failure so the rest of the portal can still load if the CDN is
-// temporarily unavailable; auth operations then reject with that original error.
+// Memoised, started as soon as this module loads so the SDK is ready long before a click.
+// It never throws at import time: failures surface when auth is used.
+let firebasePromise: Promise<FirebaseHandles> | null = null;
 let firebaseHandles: FirebaseHandles | null = null;
-let firebaseInitializationError: unknown = null;
-try {
-  firebaseHandles = await initializeFirebase();
-} catch (error: unknown) {
-  firebaseInitializationError = error;
+
+function ensureFirebase(): Promise<FirebaseHandles> {
+  if (!firebasePromise) {
+    firebasePromise = initializeFirebase().then(
+      (h) => {
+        firebaseHandles = h;
+        return h;
+      },
+      (error: unknown) => {
+        firebasePromise = null; // allow a retry on the next call
+        throw error;
+      },
+    );
+  }
+  return firebasePromise;
 }
+void ensureFirebase().catch(() => undefined);
+
 let redirectResultPromise: Promise<FirebaseCredentialLike | null> | null = null;
 
-function loadFirebase(): FirebaseHandles {
-  if (firebaseHandles) return firebaseHandles;
-  throw firebaseInitializationError ?? new Error('Firebase Authentication could not be initialized.');
-}
-
-function getPendingRedirectResult(
-  handles: FirebaseHandles,
-): Promise<FirebaseCredentialLike | null> {
-  if (!redirectResultPromise) {
-    redirectResultPromise = handles.authMod.getRedirectResult(handles.auth).catch((error: unknown) => {
-      // A redirect result can be absent on ordinary page loads. Preserve real errors
-      // for the auth listener, while preventing an unhandled rejection at module load.
-      redirectResultPromise = null;
-      throw error;
-    });
-  }
+function getPendingRedirectResult(handles: FirebaseHandles): Promise<FirebaseCredentialLike | null> {
+  if (!redirectResultPromise) redirectResultPromise = handles.authMod.getRedirectResult(handles.auth);
   return redirectResultPromise;
 }
 
@@ -283,25 +320,62 @@ function toGoogleUser(u: FirebaseUserLike): GoogleUser {
   };
 }
 
-/** Opens Google sign-in. Firebase is already initialized before this is called. */
+function markRedirectPending(): void {
+  try {
+    sessionStorage.setItem(REDIRECT_PENDING_KEY, String(Date.now()));
+  } catch {
+    /* storage unavailable — ignore */
+  }
+}
+
+/** Returns true (and clears the flag) if a redirect sign-in was started recently in this tab. */
+function takeRedirectPending(): boolean {
+  try {
+    const raw = sessionStorage.getItem(REDIRECT_PENDING_KEY);
+    if (!raw) return false;
+    sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+    return Date.now() - Number(raw) < REDIRECT_PENDING_MAX_AGE_MS;
+  } catch {
+    return false;
+  }
+}
+
+function clearRedirectPending(): void {
+  try {
+    sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+function errorCode(error: unknown): string {
+  return isRecord(error) && typeof error.code === 'string' ? error.code : '';
+}
+
+/**
+ * Opens Google sign-in in a popup. Only if the browser cannot open a popup (blocked, or an
+ * in-app browser) does it fall back to a full-page redirect. The popup call happens
+ * synchronously inside the click whenever Firebase is already loaded (it normally is).
+ */
 export async function signInWithGoogle(): Promise<GoogleUser> {
-  const { auth, authMod } = loadFirebase();
+  const { auth, authMod } = firebaseHandles ?? (await ensureFirebase());
   const provider = new authMod.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
 
-  // IMPORTANT: no asynchronous work occurs between entering this function and calling
-  // signInWithPopup. The SDK method is invoked directly during the click gesture.
   try {
-    const credentialPromise = authMod.signInWithPopup(auth, provider);
-    const cred = await credentialPromise;
+    const cred = await authMod.signInWithPopup(auth, provider);
     return toGoogleUser(cred.user);
   } catch (error: unknown) {
-    const code = isRecord(error) && typeof error.code === 'string' ? error.code : '';
-    if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
-      await authMod.signInWithRedirect(auth, provider);
-      // A successful redirect normally navigates away before this function resolves.
-      // Returning a never-resolving promise avoids reporting a false sign-in failure
-      // in environments where navigation is delayed or intercepted.
+    const code = errorCode(error);
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      markRedirectPending();
+      try {
+        await authMod.signInWithRedirect(auth, provider);
+      } catch (redirectError: unknown) {
+        clearRedirectPending();
+        throw redirectError;
+      }
+      // The page navigates away; never resolve so no false "failed" state is shown.
       return await new Promise<GoogleUser>(() => undefined);
     }
     throw error;
@@ -309,15 +383,15 @@ export async function signInWithGoogle(): Promise<GoogleUser> {
 }
 
 export async function signOutGoogle(): Promise<void> {
-  const { auth, authMod } = loadFirebase();
+  const { auth, authMod } = firebaseHandles ?? (await ensureFirebase());
   await authMod.signOut(auth);
 }
 
 /**
- * Persistent auth listener. Both Firebase's redirect result and its auth-state
- * observer feed the same callback, so popup and redirect sign-ins follow the
- * identical player-profile linking path in React. Duplicate notifications for
- * the same UID are coalesced; a sign-out resets the guard for the next login.
+ * Persistent auth listener. Popup, redirect and returning-session sign-ins all reach
+ * the same callback through Firebase's auth-state observer; the explicit redirect-result
+ * read only exists to surface redirect errors. Duplicate notifications for the same UID
+ * are coalesced, and a sign-out resets the guard for the next login.
  */
 export function subscribeGoogleAuth(
   callback: (user: GoogleUser | null) => void,
@@ -340,24 +414,34 @@ export function subscribeGoogleAuth(
     if (!cancelled) onError?.(error);
   };
 
-  try {
-    const { auth, authMod } = loadFirebase();
-    unsubscribe = authMod.onAuthStateChanged(
-      auth,
-      (user) => deliver(user),
-      (error) => reportError(error),
-    );
+  void ensureFirebase()
+    .then(async (handles) => {
+      if (cancelled) return;
+      // Firebase finishes any pending redirect sign-in before the first observer call,
+      // so the first emission already includes a user returning from Google.
+      unsubscribe = handles.authMod.onAuthStateChanged(
+        handles.auth,
+        (user) => deliver(user),
+        (error) => reportError(error),
+      );
 
-    // Explicitly process the redirect credential as well as the persistent
-    // observer. Either path may win the race; `deliver` ensures one callback.
-    void getPendingRedirectResult({ auth, authMod })
-      .then((credential) => {
-        if (credential?.user) deliver(credential.user);
-      })
-      .catch(reportError);
-  } catch (error: unknown) {
-    reportError(error);
-  }
+      const redirectWasStarted = takeRedirectPending();
+      let credential: FirebaseCredentialLike | null = null;
+      try {
+        credential = await getPendingRedirectResult(handles);
+      } catch (error: unknown) {
+        reportError(error);
+        return;
+      }
+      if (credential?.user) {
+        deliver(credential.user);
+      } else if (redirectWasStarted) {
+        // We left for Google and came back, but Firebase has no sign-in to show for it.
+        const auth = handles.auth as { currentUser?: FirebaseUserLike | null };
+        if (!auth.currentUser) reportError({ code: 'crazytg/redirect-lost', authDomain: handles.authDomain });
+      }
+    })
+    .catch(reportError);
 
   return () => {
     cancelled = true;
@@ -372,16 +456,31 @@ export function describeAuthError(err: unknown): string {
     case 'auth/popup-closed-by-user':
       return 'The sign-in window was closed before finishing.';
     case 'auth/cancelled-popup-request':
+      return 'Another sign-in window was already open. Finish it, or close it and try again.';
     case 'auth/popup-blocked':
-      return 'Your browser is switching to Google sign-in. Please finish signing in there.';
+      return 'Your browser blocked the Google sign-in pop-up. Allow pop-ups for this site and try again.';
     case 'auth/unauthorized-domain':
       return 'This website is not an authorised domain in Firebase Authentication yet.';
     case 'auth/operation-not-allowed':
       return 'Google sign-in is not enabled in the Firebase console yet.';
     case 'auth/network-request-failed':
       return 'Network error — check your connection and try again.';
+    case 'auth/web-storage-unsupported':
+      return 'This browser is blocking the storage needed to finish Google sign-in.';
+    case 'auth/redirect-cancelled-by-user':
+      return 'Google sign-in was cancelled before it finished.';
+    case 'auth/redirect-operation-pending':
+      return 'A Google sign-in redirect is already in progress. Reload the page and try again.';
+    case 'auth/operation-not-supported-in-this-environment':
+      return 'This browser cannot run Google sign-in here. Open the site in Chrome or Safari and try again.';
+    case 'crazytg/redirect-lost':
+      return 'Google sign-in did not finish: your browser blocked the storage needed to complete it. Allow pop-ups for this site and tap Sign in with Google again, or open the site in Chrome or Safari.';
     default:
-      return 'Google sign-in failed. Please try again.';
+      // Include Firebase's error code in the in-app banner. This makes redirect
+      // configuration failures diagnosable without exposing tokens or credentials.
+      return code
+        ? `Google sign-in failed (${code}). Check the Firebase and Google OAuth redirect settings.`
+        : 'Google sign-in failed. Please try again.';
   }
 }
 

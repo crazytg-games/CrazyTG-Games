@@ -423,61 +423,68 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Google sign-in persistence. Popup credentials, redirect credentials, and
-  // subsequent Firebase auth changes all arrive through this one subscription.
+  // One profile-linking path is shared by the popup result, redirect result,
+  // and the persistent Firebase auth-state observer. The UID guard prevents
+  // duplicate profile creation if Firebase reports the same sign-in twice.
+  const lastLinkedGoogleUid = useRef<string | null>(null);
+  const profileRequest = useRef(0);
+  const applyGoogleAuthUser = useCallback((user: Parameters<typeof resolveGoogleAccount>[0] | null) => {
+    setAuthBusy(false);
+    setAuthError('');
+
+    if (!user) {
+      lastLinkedGoogleUid.current = null;
+      profileRequest.current += 1; // invalidate any profile request still in flight
+      const current = readAccount();
+      if (current?.googleUid) {
+        clearAccount();
+        setAccount(null);
+      }
+      return;
+    }
+
+    if (lastLinkedGoogleUid.current === user.uid) return;
+    lastLinkedGoogleUid.current = user.uid;
+    const requestId = ++profileRequest.current;
+
+    void resolveGoogleAccount(user, readAccount())
+      .then((next) => {
+        if (requestId !== profileRequest.current) return;
+        // Persist the linked player profile and notify React immediately so
+        // the header reflects Google's display name and profile photo.
+        writeAccount(next);
+        setAccount(next);
+        setSyncState('idle');
+      })
+      .catch((error: unknown) => {
+        if (requestId !== profileRequest.current) return;
+        lastLinkedGoogleUid.current = null;
+        setSyncState('error');
+        setAuthError(describeAuthError(error));
+      });
+  }, []);
+
+  // Keep this listener mounted for the lifetime of App. It covers returning
+  // redirect sessions and later sign-in/sign-out changes, not just button clicks.
   useEffect(() => {
-    let active = true;
-    let profileRequest = 0;
-
     const unsubscribe = subscribeGoogleAuth(
-      (user) => {
-        if (!active) return;
-        setAuthBusy(false);
-        setAuthError('');
-
-        if (!user) {
-          const current = readAccount();
-          if (current?.googleUid) {
-            clearAccount();
-            setAccount(null);
-          }
-          return;
-        }
-
-        const requestId = ++profileRequest;
-        void resolveGoogleAccount(user, readAccount())
-          .then((next) => {
-            if (!active || requestId !== profileRequest) return;
-            // Persist the linked player profile and notify React immediately so
-            // the header reflects Google's display name and profile photo.
-            writeAccount(next);
-            setAccount(next);
-            setSyncState('idle');
-          })
-          .catch((error: unknown) => {
-            if (!active || requestId !== profileRequest) return;
-            setSyncState('error');
-            setAuthError(describeAuthError(error));
-          });
-      },
+      applyGoogleAuthUser,
       (error) => {
-        if (!active) return;
         setAuthBusy(false);
         setAuthError(describeAuthError(error));
       },
     );
-
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, []);
+    return unsubscribe;
+  }, [applyGoogleAuthUser]);
 
   const handleGoogleSignIn = async () => {
     setAuthError('');
     setAuthBusy(true);
     try {
-      await signInWithGoogle(); // onAuthStateChanged finishes the job
+      // Popup sign-in returns its credential directly. Feed it through the same
+      // callback as onAuthStateChanged; UID de-duplication makes this race-safe.
+      const googleUser = await signInWithGoogle();
+      applyGoogleAuthUser(googleUser);
     } catch (err) {
       setAuthError(describeAuthError(err));
     } finally {

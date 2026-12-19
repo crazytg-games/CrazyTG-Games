@@ -423,24 +423,54 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  // Google sign-in persistence (Firebase onAuthStateChanged).
+  // Google sign-in persistence. Popup credentials, redirect credentials, and
+  // subsequent Firebase auth changes all arrive through this one subscription.
   useEffect(() => {
-    return subscribeGoogleAuth((user) => {
-      if (!user) {
-        const current = readAccount();
-        if (current?.googleUid) {
-          clearAccount();
-          setAccount(null);
+    let active = true;
+    let profileRequest = 0;
+
+    const unsubscribe = subscribeGoogleAuth(
+      (user) => {
+        if (!active) return;
+        setAuthBusy(false);
+        setAuthError('');
+
+        if (!user) {
+          const current = readAccount();
+          if (current?.googleUid) {
+            clearAccount();
+            setAccount(null);
+          }
+          return;
         }
-        return;
-      }
-      void resolveGoogleAccount(user, readAccount())
-        .then((next) => {
-          writeAccount(next);
-          setAccount(next); // the publish effect below syncs it to Firebase
-        })
-        .catch(() => setSyncState('error'));
-    });
+
+        const requestId = ++profileRequest;
+        void resolveGoogleAccount(user, readAccount())
+          .then((next) => {
+            if (!active || requestId !== profileRequest) return;
+            // Persist the linked player profile and notify React immediately so
+            // the header reflects Google's display name and profile photo.
+            writeAccount(next);
+            setAccount(next);
+            setSyncState('idle');
+          })
+          .catch((error: unknown) => {
+            if (!active || requestId !== profileRequest) return;
+            setSyncState('error');
+            setAuthError(describeAuthError(error));
+          });
+      },
+      (error) => {
+        if (!active) return;
+        setAuthBusy(false);
+        setAuthError(describeAuthError(error));
+      },
+    );
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   const handleGoogleSignIn = async () => {

@@ -312,33 +312,54 @@ export async function signOutGoogle(): Promise<void> {
 }
 
 /**
- * Persistent auth listener. Also consumes Firebase's redirect result on page load;
- * onAuthStateChanged remains the source of truth for the resulting signed-in state.
+ * Persistent auth listener. Both Firebase's redirect result and its auth-state
+ * observer feed the same callback, so popup and redirect sign-ins follow the
+ * identical player-profile linking path in React. Duplicate notifications for
+ * the same UID are coalesced; a sign-out resets the guard for the next login.
  */
-export function subscribeGoogleAuth(callback: (user: GoogleUser | null) => void): () => void {
+export function subscribeGoogleAuth(
+  callback: (user: GoogleUser | null) => void,
+  onError?: (error: unknown) => void,
+): () => void {
   let cancelled = false;
   let unsubscribe: (() => void) | null = null;
+  let lastDeliveredUid: string | null | undefined;
+
+  const deliver = (user: FirebaseUserLike | null): void => {
+    if (cancelled) return;
+    const googleUser = user ? toGoogleUser(user) : null;
+    const uid = googleUser?.uid ?? null;
+    if (lastDeliveredUid === uid) return;
+    lastDeliveredUid = uid;
+    callback(googleUser);
+  };
+
+  const reportError = (error: unknown): void => {
+    if (!cancelled) onError?.(error);
+  };
+
   try {
     const { auth, authMod } = loadFirebase();
-    if (cancelled) return () => undefined;
     unsubscribe = authMod.onAuthStateChanged(
       auth,
-      (user) => callback(user ? toGoogleUser(user) : null),
-      () => {
-        /* Keep locally stored account data if the auth listener cannot recover. */
-      },
+      (user) => deliver(user),
+      (error) => reportError(error),
     );
-    // Consume the redirect result on page load. onAuthStateChanged above reports the
-    // authenticated user, avoiding duplicate account-resolution callbacks.
-    void getPendingRedirectResult({ auth, authMod }).catch(() => {
-      /* Redirect errors are surfaced through auth state where possible. */
-    });
-  } catch {
-    /* Offline or CDN blocked — keep whatever account is stored locally. */
+
+    // Explicitly process the redirect credential as well as the persistent
+    // observer. Either path may win the race; `deliver` ensures one callback.
+    void getPendingRedirectResult({ auth, authMod })
+      .then((credential) => {
+        if (credential?.user) deliver(credential.user);
+      })
+      .catch(reportError);
+  } catch (error: unknown) {
+    reportError(error);
   }
+
   return () => {
     cancelled = true;
-    if (unsubscribe) unsubscribe();
+    unsubscribe?.();
   };
 }
 

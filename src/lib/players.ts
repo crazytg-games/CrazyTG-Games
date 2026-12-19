@@ -160,9 +160,12 @@ export function writeAccount(account: PlayerAccount): void {
   }
 }
 
-/* ───────────── Google sign-in (Firebase Auth loaded from the official ESM CDN) ─────────────
- * Nothing is added to package.json: the Firebase modules are imported in the browser at
- * runtime from gstatic, so Vercel builds without the `firebase` npm package.
+/* ───────────── Google sign-in (Firebase Auth loaded eagerly from the official ESM CDN) ─────────────
+ * Firebase remains loaded from Google's official ESM CDN, so the existing Vercel build
+ * does not need a new npm dependency or any Firebase configuration changes.
+ * Top-level initialization ensures the SDK and Auth instance are ready before a user
+ * can click the sign-in button. The popup API is therefore invoked before the first
+ * await in signInWithGoogle(), preserving the browser's user-activation gesture.
  */
 
 const FIREBASE_VERSION = '11.0.2';
@@ -176,6 +179,10 @@ interface FirebaseUserLike {
   email: string | null;
 }
 
+interface FirebaseCredentialLike {
+  user: FirebaseUserLike;
+}
+
 interface FirebaseAppModule {
   initializeApp(config: Record<string, string>): unknown;
   getApps(): unknown[];
@@ -185,7 +192,9 @@ interface FirebaseAppModule {
 interface FirebaseAuthModule {
   getAuth(app: unknown): unknown;
   GoogleAuthProvider: new () => { setCustomParameters(params: Record<string, string>): void };
-  signInWithPopup(auth: unknown, provider: unknown): Promise<{ user: FirebaseUserLike }>;
+  signInWithPopup(auth: unknown, provider: unknown): Promise<FirebaseCredentialLike>;
+  signInWithRedirect(auth: unknown, provider: unknown): Promise<void>;
+  getRedirectResult(auth: unknown): Promise<FirebaseCredentialLike | null>;
   onAuthStateChanged(
     auth: unknown,
     next: (user: FirebaseUserLike | null) => void,
@@ -209,34 +218,57 @@ export interface GoogleUser {
 }
 
 async function importFromCdn<T>(url: string): Promise<T> {
-  // `url` is a variable so Vite/TypeScript leave this as a real browser-side dynamic import.
+  // The variable URL keeps Vite from trying to bundle the remote Firebase ESM module.
   const mod: unknown = await import(/* @vite-ignore */ url);
   return mod as T;
 }
 
-let firebasePromise: Promise<FirebaseHandles> | null = null;
+async function initializeFirebase(): Promise<FirebaseHandles> {
+  const [appMod, authMod] = await Promise.all([
+    importFromCdn<FirebaseAppModule>(FIREBASE_APP_URL),
+    importFromCdn<FirebaseAuthModule>(FIREBASE_AUTH_URL),
+  ]);
+  const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
+  const auth = authMod.getAuth(app);
 
-function loadFirebase(): Promise<FirebaseHandles> {
-  if (!firebasePromise) {
-    firebasePromise = (async () => {
-      const [appMod, authMod] = await Promise.all([
-        importFromCdn<FirebaseAppModule>(FIREBASE_APP_URL),
-        importFromCdn<FirebaseAuthModule>(FIREBASE_AUTH_URL),
-      ]);
-      const app = appMod.getApps().length > 0 ? appMod.getApp() : appMod.initializeApp(firebaseConfig);
-      const auth = authMod.getAuth(app);
-      try {
-        await authMod.setPersistence(auth, authMod.browserLocalPersistence);
-      } catch {
-        /* keep the SDK default persistence */
-      }
-      return { auth, authMod };
-    })().catch((err: unknown) => {
-      firebasePromise = null; // allow a retry on the next call
-      throw err;
+  // Start persistence setup eagerly. browserLocalPersistence is also Firebase Auth's
+  // normal browser default; do not await here because popup opening must stay synchronous.
+  void authMod.setPersistence(auth, authMod.browserLocalPersistence).catch(() => {
+    /* Keep Firebase Auth's default persistence if browser storage is unavailable. */
+  });
+
+  return { auth, authMod };
+}
+
+// Top-level await completes module initialization before importing components can render.
+// Capture initialization failure so the rest of the portal can still load if the CDN is
+// temporarily unavailable; auth operations then reject with that original error.
+let firebaseHandles: FirebaseHandles | null = null;
+let firebaseInitializationError: unknown = null;
+try {
+  firebaseHandles = await initializeFirebase();
+} catch (error: unknown) {
+  firebaseInitializationError = error;
+}
+let redirectResultPromise: Promise<FirebaseCredentialLike | null> | null = null;
+
+function loadFirebase(): FirebaseHandles {
+  if (firebaseHandles) return firebaseHandles;
+  throw firebaseInitializationError ?? new Error('Firebase Authentication could not be initialized.');
+}
+
+function getPendingRedirectResult(
+  handles: FirebaseHandles,
+): Promise<FirebaseCredentialLike | null> {
+  if (!redirectResultPromise) {
+    redirectResultPromise = handles.authMod.getRedirectResult(handles.auth).catch((error: unknown) => {
+      // A redirect result can be absent on ordinary page loads. Preserve real errors
+      // for the auth listener, while preventing an unhandled rejection at module load.
+      redirectResultPromise = null;
+      throw error;
     });
   }
-  return firebasePromise;
+  return redirectResultPromise;
 }
 
 function toGoogleUser(u: FirebaseUserLike): GoogleUser {
@@ -249,35 +281,61 @@ function toGoogleUser(u: FirebaseUserLike): GoogleUser {
   };
 }
 
-/** Opens the Google popup. Auth state is then delivered through `subscribeGoogleAuth`. */
+/** Opens Google sign-in. Firebase is already initialized before this is called. */
 export async function signInWithGoogle(): Promise<GoogleUser> {
-  const { auth, authMod } = await loadFirebase();
+  const { auth, authMod } = loadFirebase();
   const provider = new authMod.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-  const cred = await authMod.signInWithPopup(auth, provider);
-  return toGoogleUser(cred.user);
+
+  // IMPORTANT: no asynchronous work occurs between entering this function and calling
+  // signInWithPopup. The SDK method is invoked directly during the click gesture.
+  try {
+    const credentialPromise = authMod.signInWithPopup(auth, provider);
+    const cred = await credentialPromise;
+    return toGoogleUser(cred.user);
+  } catch (error: unknown) {
+    const code = isRecord(error) && typeof error.code === 'string' ? error.code : '';
+    if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
+      await authMod.signInWithRedirect(auth, provider);
+      // A successful redirect normally navigates away before this function resolves.
+      // Returning a never-resolving promise avoids reporting a false sign-in failure
+      // in environments where navigation is delayed or intercepted.
+      return await new Promise<GoogleUser>(() => undefined);
+    }
+    throw error;
+  }
 }
 
 export async function signOutGoogle(): Promise<void> {
-  const { auth, authMod } = await loadFirebase();
+  const { auth, authMod } = loadFirebase();
   await authMod.signOut(auth);
 }
 
 /**
- * Persistent auth listener (onAuthStateChanged). Returns an unsubscribe function.
- * If Firebase cannot be loaded (offline), the callback is simply never called.
+ * Persistent auth listener. Also consumes Firebase's redirect result on page load;
+ * onAuthStateChanged remains the source of truth for the resulting signed-in state.
  */
 export function subscribeGoogleAuth(callback: (user: GoogleUser | null) => void): () => void {
   let cancelled = false;
   let unsubscribe: (() => void) | null = null;
-  void loadFirebase()
-    .then(({ auth, authMod }) => {
-      if (cancelled) return;
-      unsubscribe = authMod.onAuthStateChanged(auth, (u) => callback(u ? toGoogleUser(u) : null));
-    })
-    .catch(() => {
-      /* offline or blocked — keep whatever account is stored locally */
+  try {
+    const { auth, authMod } = loadFirebase();
+    if (cancelled) return () => undefined;
+    unsubscribe = authMod.onAuthStateChanged(
+      auth,
+      (user) => callback(user ? toGoogleUser(user) : null),
+      () => {
+        /* Keep locally stored account data if the auth listener cannot recover. */
+      },
+    );
+    // Consume the redirect result on page load. onAuthStateChanged above reports the
+    // authenticated user, avoiding duplicate account-resolution callbacks.
+    void getPendingRedirectResult({ auth, authMod }).catch(() => {
+      /* Redirect errors are surfaced through auth state where possible. */
     });
+  } catch {
+    /* Offline or CDN blocked — keep whatever account is stored locally. */
+  }
   return () => {
     cancelled = true;
     if (unsubscribe) unsubscribe();
@@ -289,10 +347,10 @@ export function describeAuthError(err: unknown): string {
   const code = isRecord(err) && typeof err.code === 'string' ? err.code : '';
   switch (code) {
     case 'auth/popup-closed-by-user':
-    case 'auth/cancelled-popup-request':
       return 'The sign-in window was closed before finishing.';
+    case 'auth/cancelled-popup-request':
     case 'auth/popup-blocked':
-      return 'Your browser blocked the sign-in popup. Allow popups for this site and try again.';
+      return 'Your browser is switching to Google sign-in. Please finish signing in there.';
     case 'auth/unauthorized-domain':
       return 'This website is not an authorised domain in Firebase Authentication yet.';
     case 'auth/operation-not-allowed':

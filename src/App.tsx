@@ -584,11 +584,11 @@ export default function App() {
     setBotOpen(false);
   };
 
-  const handleSaveAccount = async (username: string, avatar: string) => {
+  const handleSaveAccount = async (username: string, avatar: string, customAvatar?: string) => {
     try {
       const next: PlayerAccount = account
-        ? { ...account, username, avatar }
-        : { username, avatar, friendCode: await createFriendCode() };
+        ? { ...account, username, avatar, ...(customAvatar ? { customAvatar } : { customAvatar: undefined }) }
+        : { username, avatar, ...(customAvatar ? { customAvatar } : {}), friendCode: await createFriendCode() };
       writeAccount(next);
       setAccount(next); // the effect above publishes it to Firebase
     } catch {
@@ -694,7 +694,7 @@ export default function App() {
 
   const accountLabel = googleAuthUser?.displayName
     ?? (account ? (account.googleName ?? account.username) : 'Sign Up');
-  const accountPhotoURL = googleAuthUser?.photoURL || account?.photoURL || '';
+  const accountPhotoURL = account?.customAvatar || googleAuthUser?.photoURL || account?.photoURL || '';
   const isGoogleSignedIn = Boolean(googleAuthUser || account?.googleUid);
 
   return (

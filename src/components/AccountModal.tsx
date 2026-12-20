@@ -12,7 +12,7 @@ interface Props {
   account: PlayerAccount | null;
   stats: CrazyBirdStats;
   syncState: SyncState;
-  onSave: (username: string, avatar: string) => Promise<void>;
+  onSave: (username: string, avatar: string, customAvatar?: string) => Promise<void>;
   onGoogleSignIn: () => Promise<void>;
   onGoogleSignOut: () => Promise<void>;
   authBusy: boolean;
@@ -44,6 +44,7 @@ export default function AccountModal({
 }: Props) {
   const [username, setUsername] = useState(account?.username ?? '');
   const [avatar, setAvatar] = useState(account?.avatar ?? AVATARS[0]);
+  const [customAvatar, setCustomAvatar] = useState(account?.customAvatar ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
@@ -51,11 +52,13 @@ export default function AccountModal({
   // Keep the form in step with the account (e.g. right after a Google sign-in).
   const accountName = account?.username;
   const accountAvatar = account?.avatar;
+  const accountCustomAvatar = account?.customAvatar;
   const accountCode = account?.friendCode;
   useEffect(() => {
     setUsername(accountName ?? '');
     setAvatar(accountAvatar ?? AVATARS[0]);
-  }, [accountName, accountAvatar, accountCode]);
+    setCustomAvatar(accountCustomAvatar ?? '');
+  }, [accountName, accountAvatar, accountCustomAvatar, accountCode]);
 
   if (!open) return null;
 
@@ -69,9 +72,43 @@ export default function AccountModal({
     setBusy(true);
     setError('');
     try {
-      await onSave(clean, avatar);
+      await onSave(clean, avatar, customAvatar || undefined);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleAvatarFile = async (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Please choose an image file.');
+      return;
+    }
+    setError('');
+    const objectUrl = URL.createObjectURL(file);
+    try {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = objectUrl;
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error('The selected image could not be opened.'));
+      });
+      const side = Math.min(image.naturalWidth, image.naturalHeight);
+      if (!side) throw new Error('The selected image is empty.');
+      const sx = (image.naturalWidth - side) / 2;
+      const sy = (image.naturalHeight - side) / 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = 96;
+      canvas.height = 96;
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Your browser could not process this image.');
+      context.drawImage(image, sx, sy, side, side, 0, 0, 96, 96);
+      setCustomAvatar(canvas.toDataURL('image/jpeg', 0.78));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not process that image.');
+    } finally {
+      URL.revokeObjectURL(objectUrl);
     }
   };
 
@@ -109,9 +146,9 @@ export default function AccountModal({
         {account?.googleUid ? (
           <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5">
             <div className="flex items-center gap-3 min-w-0">
-              {account.photoURL ? (
+              {(customAvatar || account.customAvatar || account.photoURL) ? (
                 <img
-                  src={account.photoURL}
+                  src={customAvatar || account.customAvatar || account.photoURL}
                   alt=""
                   referrerPolicy="no-referrer"
                   className="w-10 h-10 rounded-full object-cover border border-white/20"
@@ -174,17 +211,43 @@ export default function AccountModal({
         </label>
 
         <div>
-          <span className="text-xs text-slate-400">Avatar</span>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs text-slate-400">Avatar</span>
+            <label className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-400/20 cursor-pointer">
+              📷 Upload Custom Avatar
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.currentTarget.files?.[0];
+                  void handleAvatarFile(file);
+                  e.currentTarget.value = '';
+                }}
+              />
+            </label>
+          </div>
+          {customAvatar && (
+            <div className="mt-2 flex items-center gap-3 rounded-xl border border-cyan-400/25 bg-cyan-400/5 p-2">
+              <img src={customAvatar} alt="Custom avatar preview" className="h-14 w-14 rounded-full border border-cyan-300 object-cover" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-white">Custom avatar preview</p>
+                <button type="button" onClick={() => setCustomAvatar('')} className="mt-1 text-xs font-semibold text-cyan-300 hover:text-cyan-200 cursor-pointer">
+                  Reset to Google / Default Avatar
+                </button>
+              </div>
+            </div>
+          )}
           <div className="mt-1 grid grid-cols-6 gap-2">
             {AVATARS.map((a) => (
               <button
                 key={a}
                 type="button"
-                onClick={() => setAvatar(a)}
+                onClick={() => { setAvatar(a); setCustomAvatar(''); }}
                 aria-label={`Avatar ${a}`}
-                aria-pressed={avatar === a}
+                aria-pressed={!customAvatar && avatar === a}
                 className={`h-11 rounded-xl text-2xl transition-colors cursor-pointer ${
-                  avatar === a
+                  !customAvatar && avatar === a
                     ? 'bg-cyan-400/25 border border-cyan-300'
                     : 'bg-white/5 border border-white/10 hover:bg-white/10'
                 }`}

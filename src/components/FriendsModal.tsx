@@ -22,6 +22,15 @@ interface Props {
   onNeedAccount: () => void;
 }
 
+function PlayerAvatar({ player, className = 'h-10 w-10' }: { player: { avatar: string; customAvatar?: string; photoURL?: string }; className?: string }) {
+  const src = player.customAvatar || player.photoURL;
+  return src ? (
+    <img src={src} alt="" referrerPolicy="no-referrer" className={`${className} rounded-full border border-white/15 object-cover`} />
+  ) : (
+    <span className={`${className} flex items-center justify-center text-2xl`}>{player.avatar}</span>
+  );
+}
+
 export default function FriendsModal({ open, onClose, account, onNeedAccount }: Props) {
   const [friends, setFriends] = useState<Friend[]>(() => readFriends());
   const [query, setQuery] = useState('');
@@ -193,7 +202,7 @@ export default function FriendsModal({ open, onClose, account, onNeedAccount }: 
             {/* Own friend code */}
             <div className="flex items-center justify-between gap-3 rounded-xl border border-cyan-400/25 bg-cyan-400/5 px-3 py-2.5">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="text-3xl">{account.avatar}</span>
+                <PlayerAvatar player={account} className="h-12 w-12" />
                 <div className="min-w-0">
                   <div className="truncate text-sm font-bold text-white">{account.username}</div>
                   <div className="font-display text-lg font-black text-cyan-300">{account.friendCode}</div>
@@ -233,8 +242,9 @@ export default function FriendsModal({ open, onClose, account, onNeedAccount }: 
               <ul className="space-y-2">
                 {matches.map((p) => (
                   <li key={p.friendCode} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/5 px-3 py-2">
-                    <span className="min-w-0 truncate text-sm text-white">
-                      {p.avatar} {p.username} <span className="text-slate-400">{p.friendCode}</span>
+                    <span className="flex min-w-0 items-center gap-2 text-sm text-white">
+                      <PlayerAvatar player={p} className="h-9 w-9 shrink-0" />
+                      <span className="min-w-0 truncate">{p.username} <span className="text-slate-400">{p.friendCode}</span></span>
                     </span>
                     <button
                       type="button"
@@ -261,7 +271,7 @@ export default function FriendsModal({ open, onClose, account, onNeedAccount }: 
                   return (
                     <li key={key} className="rounded-xl border border-white/10 bg-white/5 p-3">
                       <div className="flex items-center gap-3">
-                        <span className="text-3xl">{f.avatar}</span>
+                        <PlayerAvatar player={f} className="h-12 w-12 shrink-0" />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <strong className="truncate text-sm text-white">{f.username}</strong>

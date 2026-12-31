@@ -600,3 +600,6 @@ export function timeAgo(ts: number): string {
   if (h < 24) return `${h}h ago`;
   return `${Math.floor(h / 24)}d ago`;
 }
+
+// Lets same-origin games save progress under the signed-in player's UID.
+(window as unknown as { crazytg: { idToken: typeof idToken } }).crazytg = { idToken };

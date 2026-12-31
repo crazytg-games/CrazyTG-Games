@@ -4,14 +4,14 @@
       "$n": {
         ".read": "auth != null",
         ".write": "auth != null && (!data.exists() || data.val() === auth.uid)",
-        ".validate": "newData.val() === auth.uid && $n.matches(/^[a-z0-9_]{3,20}$/) && newData.root().child('users/' + auth.uid + '/usernameLower').val() === $n"
+        ".validate": "newData.val() === auth.uid && $n.matches(/^[a-z0-9_]{3,20}$/) && newData.parent().parent().child('users/' + auth.uid + '/usernameLower').val() === $n"
       }
     },
     "users": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['username','usernameLower','friendCode']) && newData.child('username').val().toLowerCase() === newData.child('usernameLower').val() && newData.root().child('usernames/' + newData.child('usernameLower').val()).val() === $uid && (!data.exists() || data.child('friendCode').val() === newData.child('friendCode').val())"
+        ".validate": "newData.hasChildren(['username','usernameLower','friendCode']) && newData.child('username').val().toLowerCase() === newData.child('usernameLower').val() && newData.parent().parent().child('usernames/' + newData.child('usernameLower').val()).val() === $uid && (!data.exists() || data.child('friendCode').val() === newData.child('friendCode').val())"
       }
     },
     "googleLinks": {
@@ -29,8 +29,19 @@
     },
     "comments": {
       ".read": true,
-      "$id": {
-        ".write": "!data.exists()"
+      "$commentId": {
+        ".write": "!data.exists()",
+        ".validate": "newData.hasChildren(['name','message','rating']) && newData.child('message').isString() && newData.child('message').val().length > 0 && newData.child('message').val().length <= 500"
+      }
+    },
+    "rooms": {
+      ".read": true,
+      ".write": true
+    },
+    "slideSaves": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
       }
     }
   }

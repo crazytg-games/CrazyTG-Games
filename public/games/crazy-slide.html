@@ -2,12 +2,12 @@
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none}body{margin:0;overflow:hidden;font:600 14px system-ui;color:#fff;background:#5cc8ff}
 canvas{display:block}#hud{position:fixed;top:8px;left:10px;text-shadow:0 2px 4px #000;font-size:17px;white-space:pre}
-#top{position:fixed;top:48px;right:10px}button{font:700 14px system-ui;color:#fff;background:#0c1224d9;border:1px solid #22d3ee88;border-radius:10px;padding:9px 13px;margin:3px}
+#bar{position:fixed;top:14px;left:50%;width:min(46vw,340px);height:8px;margin-left:max(-23vw,-170px);background:#fff;border-radius:9px;box-shadow:0 2px 6px #0006}#bar i{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid #fff}#bar:after{content:'🏁';position:absolute;right:-24px;top:-6px}#hud{top:34px!important}#top{position:fixed;top:48px;right:10px}button{font:700 14px system-ui;color:#fff;background:#0c1224d9;border:1px solid #22d3ee88;border-radius:10px;padding:9px 13px;margin:3px}
 button.on{background:#0891b2}#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;background:#08102acc;text-align:center;overflow:auto;padding:12px}
 h1{margin:4px;font-size:34px;color:#67e8f9}#touch{display:none}#touch button{position:fixed;margin-bottom:env(safe-area-inset-bottom);width:62px;height:62px;touch-action:none}
 @media(pointer:coarse){#touch{display:block}}
 </style>
-<div id=hud></div><div id=top><button id=pb>⏸</button><button id=rb>↻</button></div>
+<div id=bar></div><div id=hud></div><div id=top><button id=pb>⏸</button><button id=rb>↻</button></div>
 <div id=touch><button data-k=left style="left:10px;bottom:50px">◀</button><button data-k=right style="left:142px;bottom:50px">▶</button><button data-k=up style="left:76px;bottom:110px">▲</button><button data-k=down style="left:76px;bottom:10px">▼</button><button data-k=jump style="right:16px;bottom:30px;width:90px;height:90px">JUMP<br>GLIDE</button></div>
 <div id=menu></div>
 <script src=three.min.js></script>
@@ -39,7 +39,7 @@ const lip=(q,s)=>q.end?0:Math.max(0,s-q.s1+14)**2*.022;
 const kick=(q,s)=>q.kick&&s>q.kick-10&&s<=q.kick?(s-q.kick+10)**2*.028:0;
 const sy=(q,s,u)=>q.dy-s*.2+lip(q,s)+kick(q,s)+.07*(u-q.dx)**2;
 function build(){
- L=LEVELS[save.level];scene=new T.Scene();scene.background=new T.Color([0x6fd3ff,0xff9e7a,0x27317a][save.level]);scene.fog=new T.Fog(scene.background,120,520);
+ L=LEVELS[save.level];scene=new T.Scene();scene.background=new T.Color([0x149cff,0xff9e7a,0x27317a][save.level]);scene.fog=new T.Fog(scene.background,90,420);
  scene.add(new T.HemisphereLight(0xffffff,0x336688,1.1));
  slides=[];for(let i=0;i<L.tiers;i++)slides.push({s0:i?i*210-45:0,s1:(i+1)*210,dx:i%2?11:0,dy:-i*13,w:L.w});
  for(let i=1;i<L.tiers-1;i++)slides.push({s0:i*210+5,s1:(i+1)*210+20,dx:-17,dy:-i*13-7,w:L.w*.65,alt:true});
@@ -47,15 +47,18 @@ function build(){
  const end=L.tiers*210;slides[L.tiers-1].end=true;
  // optional shortcut: a slide far below that only a good glide reaches
  slides.push({s0:320,s1:470,dx:25,dy:-22,w:4,bonus:true});
- const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,64,64);g.fillStyle='#bfefff';for(let i=0;i<26;i++)g.fillRect(Math.random()*64,Math.random()*64,3,14);
+ const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d');cv.width=cv.height=128;g.fillStyle='#8fd8ea';g.fillRect(0,0,128,128);g.strokeStyle='#ffffff';g.lineWidth=5;
+ for(let i=0;i<22;i++){const x=(i*47)%128,y=(i*71)%128,r=10+i%4*4;for(const dx of[-128,0,128])for(const dy of[-128,0,128]){g.beginPath();g.ellipse(x+dx,y+dy,r,r*.75,i,0,7);g.stroke()}}
  L.tex=new T.CanvasTexture(cv);L.tex.wrapS=L.tex.wrapT=T.RepeatWrapping;
  slides.forEach((q,i)=>{const p=[],uv=[],col=[],ix=[],N=Math.ceil((q.s1-q.s0)/2),M=10,c=new T.Color();
   for(let a=0;a<=N;a++){const s=q.s0+(q.s1-q.s0)*a/N;for(let b=0;b<=M;b++){const o=(b/M*2-1)*q.w,u=q.dx+o;p.push(cx(s)+u,sy(q,s,u),-s);uv.push(b/M*3,s/8);
-    c.set(b<1||b>M-1?0xff3d7f:q.bonus?0xfde047:q.alt?0xf472b6:[0x22d3ee,0xa78bfa,0x34d399,0xfb923c,0x60a5fa][i%5]);col.push(c.r,c.g,c.b);
+    c.set(q.bonus?0xfde047:q.alt?0xff9ed8:0x19d3e6);col.push(c.r,c.g,c.b);
     if(a<N&&b<M){const k=a*(M+1)+b;ix.push(k,k+1,k+M+1,k+1,k+M+2,k+M+1)}}}
   const G=new T.BufferGeometry();G.setAttribute('position',new T.Float32BufferAttribute(p,3));G.setAttribute('uv',new T.Float32BufferAttribute(uv,2));G.setAttribute('color',new T.Float32BufferAttribute(col,3));G.setIndex(ix);G.computeVertexNormals();
-  scene.add(new T.Mesh(G,new T.MeshPhongMaterial({map:L.tex,vertexColors:true,side:T.DoubleSide,shininess:90})))});
- const sea=new T.Mesh(new T.PlaneGeometry(900,end+900),new T.MeshPhongMaterial({color:0x0369a1,shininess:120,map:L.tex}));
+  scene.add(new T.Mesh(G,new T.MeshPhongMaterial({map:L.tex,vertexColors:true,side:T.DoubleSide,shininess:120,emissive:0x0a4a5a})));
+  for(const e of[-1,1]){const pts=[];for(let a=0;a<=N;a++){const z=q.s0+(q.s1-q.s0)*a/N,u=q.dx+e*q.w;pts.push(new T.Vector3(cx(z)+u,sy(q,z,u)+.25,-z))}
+   scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),N,.75,8),new T.MeshPhongMaterial({color:q.bonus?0xf59e0b:q.alt?0xec4899:0x8b5cf6,shininess:100})))}});
+ const sea=new T.Mesh(new T.PlaneGeometry(900,end+900),new T.MeshPhongMaterial({color:[0x0c8ef0,0xd9746a,0x1e2a6b][save.level],shininess:40}));
  sea.rotation.x=-Math.PI/2+Math.atan(.2);sea.position.set(0,-end*.1-75,-end/2);scene.add(sea);
  const dummy=new T.Object3D(),many=(geo,col,n,f)=>{const m=new T.InstancedMesh(geo,mat(col),n);for(let i=0;i<n;i++){dummy.scale.setScalar(1);f(dummy,i);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)}scene.add(m)};
  const side=i=>(i%2?1:-1)*(55+i*37%60),at=i=>i*(end+100)/40,floor=i=>-at(i)*.2-73;
@@ -97,6 +100,10 @@ function press(k,v){if(k==='jump'&&v&&!keys.jump)keys.tap=true;keys[k]=v}
 addEventListener('keydown',e=>{if(MAP[e.code]){e.preventDefault();press(MAP[e.code],true)}if(e.code==='KeyP'||e.code==='Escape')pause()});
 addEventListener('keyup',e=>{if(MAP[e.code])press(MAP[e.code],false)});
 document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(b.dataset.k,true)};b.onpointerup=b.onpointercancel=()=>press(b.dataset.k,false)});
+let dragX=null;const C=R.domElement;C.style.touchAction='none';
+C.onpointerdown=e=>{dragX=e.clientX;C.setPointerCapture(e.pointerId)};
+C.onpointermove=e=>{if(dragX===null)return;const d=e.clientX-dragX;keys.left=d<-18;keys.right=d>18};
+C.onpointerup=C.onpointercancel=()=>{dragX=null;keys.left=keys.right=false};
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(state==='race')pause()});
 // AI aims for the next main slide
 function think(r){
@@ -132,9 +139,9 @@ function step(r,k,dt){
 }
 function place(r){r.m.position.set(cx(r.s)+r.u,r.y,-r.s)}
 function pose(r,dt,k){place(r);const air=!r.q,glide=air&&k.jump,b=r.m.body;r.squash=Math.max(0,(r.squash||0)-dt);
- b.rotation.z+=((k.left?.45:k.right?-.45:0)-b.rotation.z)*Math.min(1,dt*7);const lean=glide?-1.35:air?-.4:k.up?-1.25:.9;b.rotation.x+=(lean-b.rotation.x)*Math.min(1,dt*9);b.scale.y=1-r.squash;
- r.m.limbs.forEach((l,i)=>{const z=(i%2?1:-1)*(glide?(i<2?2:.7):air?(i<2?1.2:.3):.25);l.rotation.z+=(z-l.rotation.z)*Math.min(1,dt*10)})}
-function follow(a){const t=new T.Vector3(cx(me.s-9)+me.u,me.y+(me.q?5.5:7),-me.s+11);cam.position.lerp(t,a);const fov=62+me.v*.3+(me.q?0:6);cam.fov+=(fov-cam.fov)*.1;cam.updateProjectionMatrix();L.shake=Math.max(0,(L.shake||0)-.016);cam.position.y+=(Math.random()-.5)*L.shake;
+ b.rotation.z+=((k.left?.45:k.right?-.45:0)-b.rotation.z)*Math.min(1,dt*7);const lean=glide?-1.35:air?-.5:-1.5;b.position.y+=((air?0:.55)-b.position.y)*Math.min(1,dt*9);b.rotation.x+=(lean-b.rotation.x)*Math.min(1,dt*9);b.scale.y=1-r.squash;
+ r.m.limbs.forEach((l,i)=>{const z=(i%2?1:-1)*(glide?(i<2?2:.7):air?(i<2?1.2:.3):(i<2?2.5+Math.sin(time*9+i*3)*.3:.25));l.rotation.z+=(z-l.rotation.z)*Math.min(1,dt*10)})}
+function follow(a){const t=new T.Vector3(cx(me.s-13)+me.u*.8,me.y+(me.q?10:11),-me.s+16);cam.position.lerp(t,a);const fov=62+me.v*.3+(me.q?0:6);cam.fov+=(fov-cam.fov)*.1;cam.updateProjectionMatrix();L.shake=Math.max(0,(L.shake||0)-.016);cam.position.y+=(Math.random()-.5)*L.shake;
  cam.lookAt(cx(me.s+12)+me.u*.8,me.y-(me.q?1:5),-me.s-14)}
 function tick(dt){
  if(count>0){count-=dt;return}time+=dt;
@@ -172,6 +179,7 @@ let last=0;R.setAnimationLoop(t=>{const dt=Math.min(.033,(t-last)/1000);last=t;
  if(state==='race'){tick(dt);follow(Math.min(1,dt*7));L.tex.offset.y+=dt*1.5;
   for(const d of drops)if(d.life>0){d.life-=dt;d.vel[1]-=20*dt;d.position.x+=d.vel[0]*dt;d.position.y+=d.vel[1]*dt;d.position.z+=d.vel[2]*dt;d.visible=d.life>0}}
  $('hud').textContent=state==='menu'?'':count>0?`Ready… ${Math.ceil(count)}`:`${MODES[save.mode]}  #${rank()}/${racers.length}  ${time.toFixed(1)}s  🪙${L.got}  ${Math.min(100,me.s/L.end*100|0)}%${me.q?'':'\n🪂 Hold Space to glide'}`;
+ $('bar').style.display=state==='menu'?'none':'';if(state!=='menu')$('bar').innerHTML=[...racers].reverse().map(r=>`<i style="left:${Math.max(0,Math.min(100,r.s/L.end*100))}%;background:${r.ai?'#8b5cf6':'#facc15'}"></i>`).join('');
  R.render(scene,cam)});
 menu();pull();
 </script>

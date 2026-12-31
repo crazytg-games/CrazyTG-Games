@@ -122,6 +122,8 @@ export function CrazyBirdHeroArt() {
 
 export function GameCardArtwork({ id }: { id: string }) {
   switch (id) {
+    case 'crazy-slide':
+      return <img src="/crazy-slide-cover.svg" alt="Crazy Slide" className="w-full h-full object-cover" />;
     case 'crazy-bird':
       return <CrazyBirdHeroArt />;
     case 'neon-drift-x':

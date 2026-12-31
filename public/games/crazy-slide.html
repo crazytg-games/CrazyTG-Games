@@ -69,7 +69,19 @@ function build(){
  const posts=[];slides.forEach(q=>{for(let z=q.s0+10;z<q.s1;z+=45)posts.push([q,z])});
  many(new T.CylinderGeometry(.35,.35,30,5),0xe2e8f0,posts.length,(d,i)=>{const[q,z]=posts[i];d.position.set(cx(z)+q.dx+q.w*.9,q.dy-z*.2-15,-z)});
  const sun=new T.DirectionalLight(0xfff1c9,.9);sun.position.set(30,60,20);scene.add(sun);
- L.mark=new T.Mesh(new T.RingGeometry(.8,1.3,20),new T.MeshBasicMaterial({color:0x4ade80,side:T.DoubleSide,depthTest:false}));L.mark.rotation.x=-Math.PI/2;scene.add(L.mark);
+ L.mark=new T.Mesh(new T.RingGeometry(.8,1.3,20),new T.MeshBasicMaterial({color:0x4ade80,side:T.DoubleSide,depthTest:false}));L.mark.rotation.x=-Math.PI/2;L.mark.visible=false;scene.add(L.mark);
+ {const add=(geo,c,x,y,z,sx=1,sy_=1,sz=1,rz=0)=>{const m=new T.Mesh(geo,typeof c=='number'?mat(c):c);m.position.set(x,y,z);m.scale.set(sx,sy_,sz);m.rotation.z=rz;scene.add(m);return m};
+ const gy=z=>-z*.2-1,box=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,7),ball=new T.SphereGeometry(1,10,8),cone=new T.ConeGeometry(1,1,8);
+ const pc=document.createElement('canvas');pc.width=pc.height=128;const d=pc.getContext('2d');d.fillStyle='#ffe58a';d.fillRect(0,0,128,128);d.fillStyle='#e2b85a';for(let y=0;y<128;y+=16){d.fillRect(0,y,128,2);d.fillRect((y*5)%128,y,2,16)}
+ const tx=new T.CanvasTexture(pc);tx.wrapS=tx.wrapT=T.RepeatWrapping;tx.repeat.set(3,2);const wood=new T.MeshLambertMaterial({map:tx});
+ for(let z=-30;z<100;z+=10)for(const e of[-1,1]){const x=cx(z+5)+e*(L.w+13);const m=add(box,wood,x,gy(z+5)-.5,-(z+5),24,1,10.3);m.rotation.x=Math.atan(.2);
+  for(let k=0;k<10;k+=2)add(box,0xa9743f,x+e*11.5,gy(z+k)+1.2,-(z+k),.6,2.6,1.4)}
+ for(let z=20;z<100;z+=17)for(const e of[-1,1]){const bx=cx(z)+e*(L.w+17),h=gy(z);
+  for(let k=0;k<6;k++)add(cyl,0xa9743f,bx-e*k*k*.14,h+1+k*1.7,-z,.75-k*.06,2.4,.75-k*.06,e*k*.05);
+  for(let k=0;k<7;k++){const a=k*.9,f=add(cone,0x22a63a,bx-e*5+Math.cos(a)*3,h+11,-z+Math.sin(a)*3,1,6.5,.25);f.rotation.set(Math.sin(a)*1.75,0,-Math.cos(a)*1.75)}}
+ for(const[z,e,c]of[[32,-1,0xef4444],[58,1,0x3b82f6],[82,-1,0xf59e0b]]){const x=cx(z)+e*(L.w+7),h=gy(z);add(cyl,0xffffff,x,h+2.5,-z,.15,5,.15);add(cone,c,x,h+5.3,-z,3.4,1.4,3.4);add(ball,c===0xef4444?0xffffff:0xef4444,x+2.5,h+.9,-z+2,.9,.9,.9)}
+ for(let i=0;i<3;i++)add(ball,[0x22c55e,0x06b6d4,0x84cc16][i],cx(46)+L.w+4+i*1.6,gy(46)+3.4,-46,.65,3.6,.2);
+ const bx=cx(24)-L.w-5,h=gy(24);add(box,0x8b5a2b,bx,h+1,-24,1.6,.3,6);add(box,0x8b5a2b,bx-.8,h+2.1,-24,.3,1.6,6)}
  coins=[];const cg=new T.TorusGeometry(.7,.25,8,16),cm=mat(0xffd400);
  slides.forEach(q=>{for(let s=q.s0+60;s<q.s1-20;s+=q.bonus?9:q.alt?12:26){const u=q.dx+Math.sin(s)*q.w*.6,m=new T.Mesh(cg,cm);m.position.set(cx(s)+u,sy(q,s,u)+1,-s);scene.add(m);coins.push(m)}});
  for(let i=0;i<9;i++){const f=new T.Mesh(new T.BoxGeometry(2,1.6,.3),mat(i%2?0xffffff:0x111111));const u=slides[L.tiers-1].dx-L.w+i*L.w/4;f.position.set(cx(end-8)+u,sy(slides[L.tiers-1],end-8,u)+7,-end+8);scene.add(f)}
@@ -133,10 +145,12 @@ function step(r,k,dt){
   for(const q of slides){if(r.s<q.s0||r.s>q.s1||Math.abs(r.u-q.dx)>q.w+.5)continue;
    const now=sy(q,r.s,r.u);if(py>=sy(q,ps,r.u)-.4&&r.y<=now&&r.vy<=2){if(!r.ai){const flight=r.air;if(flight>2)award('Sky Surfer');if(q.bonus)award('Secret Slide');L.shake=.35}
     r.u=Math.max(q.dx-q.w*.92,Math.min(q.dx+q.w*.92,r.u));r.air=0;r.vu=0;r.q=q;r.y=now;r.vy=0;r.squash=.3;splash(r,18);if(!r.ai){L.lands++;tone(180,.3,'sawtooth')}break}}
-  if(!r.q&&r.y<-r.s*.2-70){splash(r,20);const q=r.home||slides[0];r.s=Math.max(q.s0+4,Math.min(r.cp,q.s1)-35);r.u=q.dx;r.q=q;r.y=sy(q,r.s,r.u);r.v=18;r.vy=0;r.air=0;r.vu=0;r.t=null;if(!r.ai){L.falls++;tone(90,.5,'square')}}
+  if(!r.q&&r.y<-r.s*.2-70){splash(r,20);const q=r.home||slides[0];r.s=Math.max(q.s0+4,Math.min(r.cp,q.s1)-35);r.u=q.dx;r.q=q;r.y=sy(q,r.s,r.u);r.v=18;r.vy=0;r.air=0;r.vu=0;r.t=null;if(!r.ai){L.falls++;tone(90,.5,'square');if(!window.auto)out()}}
  }
  if(r.q&&r.s>=L.end&&!r.done){r.done=time;order.push(r);if(!r.ai)finish()}
 }
+function out(){state='out';for(const k in keys)keys[k]=false;
+ show(el('h1','You fell!'),el('p',`PROGRESS: ${Math.min(100,me.cp/L.end*100|0)}%   ·   OUTS: ${L.falls} 💀`),btn('Continue from checkpoint',()=>{state='race';$('menu').style.display='none'},true),btn('Try again',start),btn('Menu',menu))}
 function place(r){r.m.position.set(cx(r.s)+r.u,r.y,-r.s)}
 function pose(r,dt,k){place(r);const air=!r.q,glide=air&&k.jump,b=r.m.body;r.squash=Math.max(0,(r.squash||0)-dt);
  b.rotation.z+=((k.left?.45:k.right?-.45:0)-b.rotation.z)*Math.min(1,dt*7);const lean=glide?-1.35:air?-.5:-1.5;b.position.y+=((air?0:.55)-b.position.y)*Math.min(1,dt*9);b.rotation.x+=(lean-b.rotation.x)*Math.min(1,dt*9);b.scale.y=1-r.squash;
@@ -178,7 +192,7 @@ let last=0;R.setAnimationLoop(t=>{const dt=Math.min(.033,(t-last)/1000);last=t;
  if(state==='done')for(const d of drops)d.visible=false;
  if(state==='race'){tick(dt);follow(Math.min(1,dt*7));L.tex.offset.y+=dt*1.5;
   for(const d of drops)if(d.life>0){d.life-=dt;d.vel[1]-=20*dt;d.position.x+=d.vel[0]*dt;d.position.y+=d.vel[1]*dt;d.position.z+=d.vel[2]*dt;d.visible=d.life>0}}
- $('hud').textContent=state==='menu'?'':count>0?`Ready… ${Math.ceil(count)}`:`${MODES[save.mode]}  #${rank()}/${racers.length}  ${time.toFixed(1)}s  🪙${L.got}  ${Math.min(100,me.s/L.end*100|0)}%${me.q?'':'\n🪂 Hold Space to glide'}`;
+ $('hud').textContent=state==='menu'?'':count>0?`Ready… ${Math.ceil(count)}`:`💀${L.falls}  ${MODES[save.mode]}  #${rank()}/${racers.length}  ${time.toFixed(1)}s  🪙${L.got}  ${Math.min(100,me.s/L.end*100|0)}%${me.q?'':'\n🪂 Hold Space to glide'}`;
  $('bar').style.display=state==='menu'?'none':'';if(state!=='menu')$('bar').innerHTML=[...racers].reverse().map(r=>`<i style="left:${Math.max(0,Math.min(100,r.s/L.end*100))}%;background:${r.ai?'#8b5cf6':'#facc15'}"></i>`).join('');
  R.render(scene,cam)});
 menu();pull();

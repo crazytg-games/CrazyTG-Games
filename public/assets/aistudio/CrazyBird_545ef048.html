@@ -13,11 +13,6 @@
     canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
     button, canvas { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
     .hidden { display: none !important; }
-    #playables-loading, #playables-paused { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; color: #fff; text-align: center; background: #0f172a; }
-    #playables-loading p, #playables-paused p { max-width: 360px; color: #cbd5e1; font-size: 14px; line-height: 1.5; }
-    #playables-loading strong, #playables-paused strong { font-size: 20px; }
-    #playables-paused { background: rgba(15, 23, 42, .88); }
-    #playablesStatus { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 1001; padding: 12px 16px; border: 1px solid #f87171; border-radius: 10px; color: #fff; background: #7f1d1d; text-align: center; font-size: 13px; }
 
     /* Active Gameplay HUD */
     #hud { position: absolute; top: 20px; left: 24px; right: 24px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; z-index: 5; }
@@ -145,7 +140,7 @@
     .coin-icon { display: inline-block; width: 16px; height: 16px; flex: 0 0 16px; border-radius: 50%; background: radial-gradient(circle at 32% 28%, #fef9c3 0%, #facc15 48%, #d97706 100%); border: 1.5px solid #b45309; box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, .82), inset 0 -1px 2px rgba(120, 53, 15, .5), 0 1px 3px rgba(0, 0, 0, .35); vertical-align: -2.5px; position: relative; }
     .coin-icon::after { content: ''; position: absolute; top: 2px; left: 3px; width: 5px; height: 3px; border-radius: 50%; background: rgba(255, 255, 255, .78); transform: rotate(-25deg); }
 
-    /* Game Over, Leaderboard, Quests, Streak, Admin */
+    /* Game Over, Leaderboard, Quests, Streak */
     .score-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0 22px; }
     .score-stat { background: rgba(255, 255, 255, .06); padding: 14px 10px; border-radius: 14px; text-align: center; }
     .score-stat span { display: block; font-size: 11px; color: #94a3b8; font-weight: 800; text-transform: uppercase; margin-bottom: 4px; }
@@ -192,12 +187,6 @@
     .day-card.today .day-status { color: #fde047; }
     .day-card.milestone .day-num::after { content: ' \2605 MILESTONE'; color: #c084fc; }
 
-    .admin-modal { max-width: 520px; max-height: 88vh; overflow: auto; border-color: rgba(250, 204, 21, .4); }
-    .admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
-    .admin-btn { background: rgba(30, 41, 59, .9); border: 1px solid rgba(148, 163, 184, .3); color: #f8fafc; border-radius: 12px; padding: 11px 12px; font-size: 12px; font-weight: 800; cursor: pointer; text-align: center; transition: background .15s, border-color .15s; }
-    .admin-btn:hover { background: rgba(51, 65, 85, .95); border-color: #7dd3fc; }
-    .admin-btn.active-mode { background: rgba(22, 163, 74, .28); border-color: #4ade80; color: #bbf7d0; }
-    .admin-section-label { font-size: 10px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; color: #94a3b8; margin-top: 12px; margin-bottom: 6px; }
 
     #questToast { position: absolute; z-index: 40; top: 18px; left: 50%; transform: translateX(-50%) translateY(-18px); opacity: 0; pointer-events: none; background: rgba(15, 23, 42, .94); border: 1px solid #facc15; color: #fde68a; padding: 11px 18px; border-radius: 999px; font-size: 13px; font-weight: 900; letter-spacing: .4px; box-shadow: 0 8px 28px #0008; transition: opacity .2s, transform .2s; white-space: nowrap; }
     #questToast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -241,7 +230,7 @@
       .name-input { width: 88px; }
       .home-dock { padding: 6px 12px max(14px, env(safe-area-inset-bottom)); width: 100%; }
       .dock-actions { width: 100%; max-width: 680px; flex-wrap: wrap; }
-      .modal-panel, .store-modal, .quest-modal, .streak-modal, .admin-modal { max-width: 100%; padding: 18px 14px; border-radius: 18px; max-height: calc(100dvh - 20px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+      .modal-panel, .store-modal, .quest-modal, .streak-modal { max-width: 100%; padding: 18px 14px; border-radius: 18px; max-height: calc(100dvh - 20px); overflow-y: auto; -webkit-overflow-scrolling: touch; }
       .store-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
       .btn-row > button { min-width: 0; }
       .game-title { font-size: clamp(26px, 8vw, 38px); }
@@ -268,7 +257,7 @@
       .home-foot, .home-hint { display: none; }
       .hud-score { font-size: 36px; }
       #hud { top: 6px; }
-      .modal-panel, .store-modal, .quest-modal, .streak-modal, .admin-modal { padding: 12px 14px; max-height: calc(100dvh - 12px); }
+      .modal-panel, .store-modal, .quest-modal, .streak-modal { padding: 12px 14px; max-height: calc(100dvh - 12px); }
       #gameOverOverlay .modal-panel { padding: 12px 14px; }
       #gameOverOverlay .btn-row > button { padding: 9px 8px; }
       #gameOverOverlay .btn-row > #restartBtn { flex: 1 1 100%; font-size: 15px; }
@@ -279,19 +268,9 @@
       .dock-side-btn { flex: 1 1 0; }
     }
   </style>
-  <script src="https://www.youtube.com/game_api/v1"></script>
 </head>
 <body>
   <div id="game-wrapper">
-    <div id="playables-loading" role="status" aria-live="polite">
-      <strong>Loading Crazy Bird</strong>
-      <p id="playablesLoadingMessage">Loading your game and saved progress...</p>
-    </div>
-    <div id="playables-paused" class="hidden" role="status" aria-live="polite">
-      <strong>Game paused</strong>
-      <p>Crazy Bird will resume when YouTube resumes the game.</p>
-    </div>
-    <div id="playablesStatus" class="hidden" role="status" aria-live="polite"></div>
     <canvas id="gameCanvas"></canvas>
 
     <!-- Active Gameplay HUD -->
@@ -306,7 +285,6 @@
         <button id="pauseBtn" class="hud-pause" title="Pause (P / Esc)">Ⅱ</button>
         <div id="worldBadge" class="hud-world">Daylight</div>
         <div class="status-row">
-          <div id="godIndicator" class="status-pill pill-god hidden">GOD MODE</div>
           <div id="slowIndicator" class="status-pill pill-slow hidden">SLOW-MO: 4.0s</div>
           <div id="shieldIndicator" class="status-pill pill-shield hidden">SHIELD</div>
           <div id="magnetIndicator" class="status-pill pill-magnet hidden">MAGNET</div>
@@ -338,7 +316,7 @@
 
       <div class="home-hero">
         <span class="title-badge">Arcade Edition</span>
-        <h1 id="homeTitle" class="home-title" title="Triple-click for Admin QA Menu">CRAZY BIRD</h1>
+        <h1 id="homeTitle" class="home-title" >CRAZY BIRD</h1>
         <div class="home-best">🏆 BEST <span id="homeBestScore">0</span></div>
       </div>
 
@@ -481,159 +459,12 @@
       </div>
     </div>
 
-    <!-- Secret Admin / QA Testing Modal -->
-    <div id="adminOverlay" class="overlay hidden">
-      <div class="modal-panel admin-modal">
-        <span class="title-badge" style="background:#f97316;color:#fff;margin-bottom:8px;display:inline-block;">QA / Admin</span>
-        <h2 class="game-title" style="font-size:28px;margin-bottom:4px;">ADMIN DEBUG MENU</h2>
-        <p style="color:#94a3b8;font-size:12px;">Shortcut: Ctrl + Shift + A or triple-click CRAZY BIRD</p>
-        <div class="admin-section-label">Survival &amp; Unlocks</div>
-        <div class="admin-grid">
-          <button id="adminGodModeBtn" type="button" class="admin-btn">🛡️ God Mode: OFF</button>
-          <button id="adminUnlockSkinsBtn" type="button" class="admin-btn">🔓 Unlock All Skins</button>
-        </div>
-        <div class="admin-section-label">Coin Wallet</div>
-        <div class="admin-grid">
-          <button id="adminAddCoinsBtn" type="button" class="admin-btn"><span class="coin-icon" aria-hidden="true"></span> Add +500 Coins</button>
-          <button id="adminResetCoinsBtn" type="button" class="admin-btn">🗑️ Reset Coins (0)</button>
-        </div>
-        <div class="admin-section-label">Warp to Realm (Every 20 Points)</div>
-        <div class="admin-grid">
-          <button id="warpDaylightBtn" type="button" class="admin-btn">☀️ Daylight [0]</button>
-          <button id="warpNightBtn" type="button" class="admin-btn">🌙 Night [20]</button>
-          <button id="warpUnderwaterBtn" type="button" class="admin-btn">🌊 Underwater [40]</button>
-          <button id="warpSpaceBtn" type="button" class="admin-btn">🚀 Space [60]</button>
-        </div>
-        <div class="btn-row" style="margin-top:18px;">
-          <button id="closeAdminBtn" type="button" class="btn-primary">CLOSE</button>
-        </div>
-      </div>
-    </div>
+    
 
     <div id="questToast" role="status" aria-live="polite"></div>
   </div>
 
   <script>
-    (async function initializeCrazyBird() {
-      const loadingScreen = document.getElementById('playables-loading');
-      const loadingMessage = document.getElementById('playablesLoadingMessage');
-      const playableStatus = document.getElementById('playablesStatus');
-      const inPlayables = typeof ytgame !== 'undefined' && ytgame.IN_PLAYABLES_ENV;
-      let localStorage;
-      let cloudStorage = null;
-      let youtubeAudioEnabled = !inPlayables || ytgame.system.isAudioEnabled();
-      let playablesPaused = false;
-      let animationFrameId = 0;
-      let lastTimestamp = null;
-
-      function reportPlayablesError(message, error) {
-        console.error(message, error);
-        playableStatus.textContent = message;
-        playableStatus.classList.remove('hidden');
-        if (inPlayables) {
-          try {
-            ytgame.health.logError();
-          } catch (healthError) {
-            console.error('Could not report the Playables integration error.', healthError);
-          }
-        }
-      }
-
-      function createCloudStorage(serializedSave) {
-        let values = {};
-        if (serializedSave) {
-          const parsedSave = JSON.parse(serializedSave);
-          if (!parsedSave || parsedSave.version !== 1 || !parsedSave.values || typeof parsedSave.values !== 'object' || Array.isArray(parsedSave.values)) {
-            throw new Error('The saved game has an unsupported format.');
-          }
-          values = parsedSave.values;
-          if (Object.values(values).some(value => typeof value !== 'string')) {
-            throw new Error('The saved game contains invalid data.');
-          }
-        }
-
-        const entries = new Map(Object.entries(values));
-        let saveTimer = null;
-        let savePending = false;
-        let saveQueue = Promise.resolve();
-
-        async function flush() {
-          if (saveTimer !== null) {
-            clearTimeout(saveTimer);
-            saveTimer = null;
-          }
-          if (!savePending) {
-            try {
-              await saveQueue;
-              return true;
-            } catch (error) {
-              reportPlayablesError('Cloud save failed; your latest progress may not be saved.', error);
-              return false;
-            }
-          }
-          savePending = false;
-
-          const serialized = JSON.stringify({ version: 1, values: Object.fromEntries(entries) });
-          if (serialized.length > 3 * 1024 * 1024) {
-            reportPlayablesError('Cloud save is too large; your latest progress could not be saved.', new Error('Playables saves are limited to 3 MiB.'));
-            return false;
-          }
-
-          saveQueue = saveQueue.catch(() => undefined).then(() => ytgame.game.saveData(serialized));
-          try {
-            await saveQueue;
-            playableStatus.classList.add('hidden');
-            return true;
-          } catch (error) {
-            reportPlayablesError('Cloud save failed; your latest progress may not be saved.', error);
-            return false;
-          }
-        }
-
-        function scheduleSave() {
-          savePending = true;
-          if (saveTimer !== null) clearTimeout(saveTimer);
-          saveTimer = setTimeout(() => { void flush(); }, 300);
-        }
-
-        return {
-          getItem(key) {
-            const value = entries.get(String(key));
-            return value === undefined ? null : value;
-          },
-          setItem(key, value) {
-            entries.set(String(key), String(value));
-            scheduleSave();
-          },
-          removeItem(key) {
-            entries.delete(String(key));
-            scheduleSave();
-          },
-          flush
-        };
-      }
-
-      if (inPlayables) {
-        ytgame.game.firstFrameReady();
-        try {
-          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-          const serializedSave = await ytgame.game.loadData();
-          cloudStorage = createCloudStorage(serializedSave);
-          localStorage = cloudStorage;
-        } catch (error) {
-          console.error('Could not load the Playables cloud save.', error);
-          try {
-            ytgame.health.logError();
-          } catch (healthError) {
-            console.error('Could not report the cloud save load error.', healthError);
-          }
-          loadingMessage.textContent = 'Your saved game could not be loaded. Reload to try again.';
-          return;
-        }
-      } else {
-        localStorage = window.localStorage;
-      }
-
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true });
     const gameWrapperEl = document.getElementById('game-wrapper');
@@ -670,7 +501,6 @@
     const homeCoinBalance = document.getElementById('homeCoinBalance');
     const storeCoinBalance = document.getElementById('storeCoinBalance');
     const worldBadge = document.getElementById('worldBadge');
-    const godIndicator = document.getElementById('godIndicator');
     const slowIndicator = document.getElementById('slowIndicator');
     const shieldIndicator = document.getElementById('shieldIndicator');
     const magnetIndicator = document.getElementById('magnetIndicator');
@@ -688,7 +518,6 @@
     const pauseOverlay = document.getElementById('pauseOverlay');
     const leaderboardOverlay = document.getElementById('leaderboardOverlay');
     const questsOverlay = document.getElementById('questsOverlay');
-    const adminOverlay = document.getElementById('adminOverlay');
 
     const homeBestScore = document.getElementById('homeBestScore');
     const finalScore = document.getElementById('finalScore');
@@ -948,9 +777,6 @@
       localStorage.setItem(PURCHASED_SKINS_KEY, JSON.stringify([...new Set(purchasedSkins.map(normalizeSkinKey))]));
     }
 
-    let adminGodMode = false;
-    let adminUnlockAllSkins = false;
-    let adminPrevOverlay = null;
     let godBlockFlashTimer = 0;
 
     let highScore = parseInt(localStorage.getItem('crazyBirdHighScore') || '0', 10);
@@ -966,14 +792,12 @@
 
     function ensureAudio() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended' && youtubeAudioEnabled && !playablesPaused) {
-        void audioCtx.resume().catch(error => reportPlayablesError('Game audio could not be resumed.', error));
-      }
+      if (audioCtx.state === 'suspended' && !document.hidden) audioCtx.resume();
       return audioCtx;
     }
 
     function playTone(freq, type, duration, slideFreq = null, volume = 0.15, force = false) {
-      if ((!settings.sound && !force) || !youtubeAudioEnabled || playablesPaused) return;
+      if ((!settings.sound && !force) || document.hidden) return;
       const ac = ensureAudio();
       const o = ac.createOscillator();
       const g = ac.createGain();
@@ -996,10 +820,10 @@
 
     function startMusic() {
       stopMusic();
-      if (!settings.music || !youtubeAudioEnabled || playablesPaused) return;
+      if (!settings.music || document.hidden) return;
       ensureAudio();
       musicTimer = setInterval(() => {
-        if (gameState === 'PAUSED' || playablesPaused || !youtubeAudioEnabled) return;
+        if (gameState === 'PAUSED' || document.hidden) return;
         const n = MUSIC_NOTES[musicStep++ % MUSIC_NOTES.length];
         playTone(n, 'square', 0.13, null, 0.032, true);
         if (musicStep % 4 === 0) playTone(n / 2, 'triangle', 0.16, null, 0.022, true);
@@ -1007,7 +831,7 @@
     }
 
     function setSlowHum(on) {
-      if (!audioCtx || !youtubeAudioEnabled || playablesPaused || !settings.sound) on = false;
+      if (!audioCtx || document.hidden || !settings.sound) on = false;
       if (on && !slowHumOsc) {
         const a = ensureAudio();
         slowHumOsc = a.createOscillator();
@@ -1061,35 +885,17 @@
       }
     };
 
-    function pauseForPlayables() {
-      if (playablesPaused) return;
-      playablesPaused = true;
-      document.getElementById('playables-paused').classList.remove('hidden');
-      document.documentElement.classList.add('playables-paused');
-      pauseGame();
-      stopMusic();
-      setSlowHum(false);
-      if (audioCtx && audioCtx.state === 'running') {
-        void audioCtx.suspend().catch(error => reportPlayablesError('Game audio could not be paused.', error));
-      }
-      if (animationFrameId) cancelAnimationFrame(animationFrameId);
-      animationFrameId = 0;
-      if (cloudStorage) void cloudStorage.flush();
-    }
-
-    function resumeFromPlayables() {
-      if (!playablesPaused) return;
-      playablesPaused = false;
-      document.getElementById('playables-paused').classList.add('hidden');
-      document.documentElement.classList.remove('playables-paused');
-      resumeGame();
+    document.addEventListener('visibilitychange', () => {
       lastTimestamp = null;
-      if (audioCtx && audioCtx.state === 'suspended' && youtubeAudioEnabled) {
-        void audioCtx.resume().catch(error => reportPlayablesError('Game audio could not be resumed.', error));
+      if (document.hidden) {
+        stopMusic();
+        setSlowHum(false);
+        if (audioCtx && audioCtx.state === 'running') audioCtx.suspend();
+      } else {
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        if (settings.music) startMusic();
       }
-      if (settings.music) startMusic();
-      animationFrameId = requestAnimationFrame(loop);
-    }
+    });
 
     function dailyStreakFanfare(streak) {
       if (!settings.sound) return;
@@ -1373,7 +1179,6 @@
     function isSkinUnlocked(sk) {
       const id = normalizeSkinKey(sk);
       if (id === 'sunny') return true;
-      if (adminUnlockAllSkins) return true;
       if (purchasedSkins.includes(id)) return true;
       if (id === 'dragon' && questState.dragonUnlocked) return true;
       if (id === 'celestial' && celestialUnlocked()) return true;
@@ -1429,7 +1234,6 @@
       hudCoins.textContent = String(totalCoins);
       worldBadge.textContent = WORLDS[0].name;
       slowIndicator.classList.add('hidden');
-      godIndicator.classList.toggle('hidden', !adminGodMode);
       syncShield();
 
       applySkinStartPowers();
@@ -1463,7 +1267,6 @@
       storeOverlay.classList.add('hidden');
       settingsOverlay.classList.add('hidden');
       gameOverOverlay.classList.add('hidden');
-      adminOverlay.classList.add('hidden');
       hud.classList.remove('hidden');
       if (settings.music) startMusic();
     }
@@ -1509,7 +1312,7 @@
     }
 
     function isInvulnerable() {
-      return adminGodMode || perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame;
+      return perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame;
     }
 
     function triggerGodBlock(reasonY = bird.y) {
@@ -1616,7 +1419,6 @@
     }
 
     function updatePerkHUD() {
-      godIndicator.classList.toggle('hidden', !adminGodMode);
       setPill(magnetIndicator, perk.magnetTimer > 0 ? '🧲 MAGNET ' + Math.ceil(perk.magnetTimer / 60) + 's' : '');
       const parts = [];
       if (perk.scoreLeft > 0) parts.push('2x SCORE: ' + perk.scoreLeft + ' LEFT');
@@ -1725,7 +1527,7 @@
       resetRunQuestProgress();
       score = 0;
       gameState = 'HOME';
-      [pauseOverlay, gameOverOverlay, settingsOverlay, storeOverlay, leaderboardOverlay, questsOverlay, document.getElementById('streakOverlay'), adminOverlay].forEach(o => o.classList.add('hidden'));
+      [pauseOverlay, gameOverOverlay, settingsOverlay, storeOverlay, leaderboardOverlay, questsOverlay, document.getElementById('streakOverlay')].forEach(o => o.classList.add('hidden'));
       hud.classList.add('hidden');
       scoreDisplay.textContent = '0';
       worldBadge.textContent = WORLDS[0].name;
@@ -1775,7 +1577,6 @@
     }
 
     function triggerGameOver() {
-      if (adminGodMode) { triggerGodBlock(bird.y); return; }
       if (rebirthUsedThisFrame) return;
       if (rebirthReady && gameState === 'PLAYING') { triggerRebirth(); return; }
       gameState = 'GAMEOVER';
@@ -2131,15 +1932,11 @@
       if (bird.y < bird.radius) {
         bird.y = bird.radius;
         if (bird.vy < 0) bird.vy = 0;
-        if (adminGodMode) triggerGodBlock(bird.y);
       }
 
       if (bird.y + bird.radius >= H - GROUND_HEIGHT) {
         bird.y = H - GROUND_HEIGHT - bird.radius;
-        if (adminGodMode) {
-          bird.vy = Math.min(bird.vy, -3.5);
-          triggerGodBlock(bird.y);
-        } else if (perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame) {
+        if (perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame) {
           bird.vy = Math.min(bird.vy, -3.5);
         } else if (lightningShieldActive && triggerLightningStrike(bird.x, H - GROUND_HEIGHT - bird.radius)) {
           bird.y = H - GROUND_HEIGHT - bird.radius - 6;
@@ -2209,9 +2006,7 @@
         }
 
         if (withinX && (hitTop || hitBottom)) {
-          if (adminGodMode) {
-            triggerGodBlock(bird.y);
-          } else if (perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame) {
+          if (perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame) {
             // phasing / invulnerable
           } else if (lightningShieldActive && triggerLightningStrike(p.x + p.width / 2, bird.y)) {
             pipes.splice(i, 1);
@@ -2318,9 +2113,7 @@
         const md = Math.hypot(bird.x - m.x, bird.y - m.y);
         m.minDist = Math.min(m.minDist, md);
         if (!m.dead && md < bird.radius + m.r - 4) {
-          if (adminGodMode) {
-            triggerGodBlock(bird.y);
-          } else if (perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame) {
+          if (perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame) {
             m.scored = true;
           } else if (lightningShieldActive && triggerLightningStrike(m.x, m.y)) {
             m.dead = true;
@@ -2367,11 +2160,7 @@
         }
 
         if (Math.hypot(bird.x - s.x, bird.y - s.y) < bird.radius + s.r - 1) {
-          if (adminGodMode) {
-            triggerGodBlock(bird.y);
-            meteorShards.splice(i, 1);
-            continue;
-          } else if (perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame) {
+          if (perk.headStartLeft > 0 || invulFrames > 0 || rebirthUsedThisFrame) {
             // phasing / invulnerable
           } else if (lightningShieldActive && triggerLightningStrike(s.x, s.y)) {
             meteorShards.splice(i, 1);
@@ -3412,16 +3201,6 @@
       const showcaseScale = gameState === 'HOME' ? 1.45 : 1;
       drawBird(bird.x, bird.y, bird.rotation, phasing ? 0.6 : invulBlink, activeSkin, ctx, frameCount, showcaseScale, crownOn);
 
-      if (adminGodMode && (gameState === 'PLAYING' || gameState === 'READY' || gameState === 'PAUSED')) {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(74, 222, 128, 0.75)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        ctx.arc(bird.x, bird.y, bird.radius + 14, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
 
       if (invulFrames > 0 && gameState === 'PLAYING') {
         ctx.save();
@@ -3748,11 +3527,8 @@
       });
     }
 
+    let lastTimestamp = null;
     function loop(timestamp) {
-      if (playablesPaused) {
-        animationFrameId = 0;
-        return;
-      }
       const now = Number.isFinite(timestamp) ? timestamp : performance.now();
       const elapsedMs = lastTimestamp === null ? 16.667 : now - lastTimestamp;
       const dt = Math.min(2.5, Math.max(0.25, elapsedMs / 16.667));
@@ -3760,7 +3536,7 @@
       update(dt);
       draw();
       renderStorePreviews();
-      animationFrameId = requestAnimationFrame(loop);
+      requestAnimationFrame(loop);
     }
 
     function pauseGame() {
@@ -3956,7 +3732,6 @@
       pauseOverlay.classList.add('hidden');
       settingsOverlay.classList.add('hidden');
       storeOverlay.classList.add('hidden');
-      adminOverlay.classList.add('hidden');
       leaderboardOverlay.classList.remove('hidden');
     }
 
@@ -4436,124 +4211,8 @@
       leaderboardOverlay.classList.add('hidden');
       settingsOverlay.classList.add('hidden');
       storeOverlay.classList.add('hidden');
-      adminOverlay.classList.add('hidden');
       questsOverlay.classList.remove('hidden');
     }
-
-    // ---- Secret Admin / QA Menu Controls ----
-    function syncAdminButtons() {
-      const godBtn = document.getElementById('adminGodModeBtn');
-      const unlockBtn = document.getElementById('adminUnlockSkinsBtn');
-      godBtn.textContent = adminGodMode ? '🛡️ God Mode: ON' : '🛡️ God Mode: OFF';
-      godBtn.classList.toggle('active-mode', adminGodMode);
-      unlockBtn.textContent = adminUnlockAllSkins ? '🔒 Reset Skin Locks' : '🔓 Unlock All Skins';
-      unlockBtn.classList.toggle('active-mode', adminUnlockAllSkins);
-      godIndicator.classList.toggle('hidden', !adminGodMode);
-    }
-
-    function openAdminMenu() {
-      if (!adminOverlay.classList.contains('hidden')) return;
-      adminPrevOverlay = null;
-      [homeOverlay, storeOverlay, settingsOverlay, gameOverOverlay, pauseOverlay, leaderboardOverlay, questsOverlay, document.getElementById('streakOverlay')].forEach(ov => {
-        if (!ov.classList.contains('hidden')) {
-          adminPrevOverlay = ov;
-          ov.classList.add('hidden');
-        }
-      });
-      if (gameState === 'PLAYING') pauseGame();
-      syncAdminButtons();
-      adminOverlay.classList.remove('hidden');
-    }
-
-    function closeAdminMenu() {
-      adminOverlay.classList.add('hidden');
-      if (adminPrevOverlay) {
-        adminPrevOverlay.classList.remove('hidden');
-        adminPrevOverlay = null;
-      } else if (gameState === 'HOME') {
-        homeOverlay.classList.remove('hidden');
-      }
-    }
-
-    function warpToRealmScore(targetScore, realmName) {
-      if (gameState === 'HOME' || gameState === 'GAMEOVER') {
-        startGame();
-        gameState = 'PLAYING';
-      } else if (gameState === 'READY') {
-        gameState = 'PLAYING';
-      } else if (gameState === 'PAUSED') {
-        pauseOverlay.classList.add('hidden');
-        gameState = 'PLAYING';
-        lastTimestamp = null;
-        if (settings.music) startMusic();
-      }
-      score = Math.max(0, Number(targetScore) || 0);
-      highestRealm = Math.max(highestRealm, Math.min(WORLDS.length - 1, Math.floor(score / 20)));
-      scoreDisplay.textContent = String(score);
-      const nextRealm = getCurrentWorld(score).name;
-      activeRealmName = nextRealm;
-      worldBadge.textContent = nextRealm;
-      currentWorldColors = { ...getCurrentWorld(score) };
-      clearRealmEffects(true, nextRealm);
-      bird.y = Math.max(bird.radius + 20, Math.min(H - GROUND_HEIGHT - bird.radius - 20, (H - GROUND_HEIGHT) * 0.45));
-      bird.vy = 0;
-      runQuestProgress.score = score;
-      if (nextRealm === 'Underwater') {
-        runQuestProgress.seaReached = true;
-        updateQuestProgress('sea', 1);
-      }
-      if (nextRealm === 'Deep Space') {
-        runQuestProgress.spaceReached = true;
-        updateQuestProgress('space', 1);
-      }
-      updateQuestProgress('score', score);
-      adminOverlay.classList.add('hidden');
-      adminPrevOverlay = null;
-      hud.classList.remove('hidden');
-      showQuestToast(`WARPED TO ${realmName.toUpperCase()} [${score}]`);
-    }
-
-    document.getElementById('adminGodModeBtn').addEventListener('click', () => {
-      adminGodMode = !adminGodMode;
-      syncAdminButtons();
-      showQuestToast(adminGodMode ? 'GOD MODE ENABLED' : 'GOD MODE DISABLED');
-    });
-
-    document.getElementById('adminUnlockSkinsBtn').addEventListener('click', () => {
-      adminUnlockAllSkins = !adminUnlockAllSkins;
-      refreshSkinLock();
-      syncAdminButtons();
-      showQuestToast(adminUnlockAllSkins ? 'ALL 7 SKINS UNLOCKED' : 'SKIN LOCKS RESTORED');
-    });
-
-    document.getElementById('adminAddCoinsBtn').addEventListener('click', () => {
-      addCoins(500);
-      sfx.buy();
-      showQuestToast('+500 COINS ADDED');
-    });
-
-    document.getElementById('adminResetCoinsBtn').addEventListener('click', () => {
-      totalCoins = 0;
-      saveTotalCoins();
-      showQuestToast('COINS RESET TO 0');
-    });
-
-    document.getElementById('warpDaylightBtn').addEventListener('click', () => warpToRealmScore(0, 'Daylight'));
-    document.getElementById('warpNightBtn').addEventListener('click', () => warpToRealmScore(20, 'Night'));
-    document.getElementById('warpUnderwaterBtn').addEventListener('click', () => warpToRealmScore(40, 'Underwater'));
-    document.getElementById('warpSpaceBtn').addEventListener('click', () => warpToRealmScore(60, 'Space'));
-    document.getElementById('closeAdminBtn').addEventListener('click', closeAdminMenu);
-
-    let titleClickTimes = [];
-    document.getElementById('homeTitle').addEventListener('click', () => {
-      const now = Date.now();
-      titleClickTimes = titleClickTimes.filter(t => now - t < 900);
-      titleClickTimes.push(now);
-      if (titleClickTimes.length >= 3) {
-        titleClickTimes = [];
-        openAdminMenu();
-      }
-    });
 
     // ---- UI Controls ----
     document.querySelectorAll('#difficultyGroup .chip-btn').forEach(btn => {
@@ -4710,25 +4369,8 @@
     });
 
     window.addEventListener('keydown', (e) => {
-      if (playablesPaused) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
-    }, true);
-
-    window.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'KeyA') {
-        e.preventDefault();
-        if (!adminOverlay.classList.contains('hidden')) closeAdminMenu();
-        else openAdminMenu();
-        return;
-      }
       if (e.repeat && (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW')) return;
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-      if (!adminOverlay.classList.contains('hidden')) {
-        if (e.code === 'Escape') { e.preventDefault(); closeAdminMenu(); }
-        return;
-      }
       if (!storeOverlay.classList.contains('hidden')) {
         if (e.code === 'Escape') { e.preventDefault(); closeStore(); }
         return;
@@ -4770,31 +4412,8 @@
     renderQuests();
     refreshCrown();
     updateHomeDailyUI();
-    if (inPlayables) {
-      ytgame.system.onAudioEnabledChange((isAudioEnabled) => {
-        youtubeAudioEnabled = isAudioEnabled;
-        if (!youtubeAudioEnabled) {
-          stopMusic();
-          setSlowHum(false);
-          if (audioCtx && audioCtx.state === 'running') {
-            void audioCtx.suspend().catch(error => reportPlayablesError('Game audio could not be muted.', error));
-          }
-        } else {
-          if (audioCtx && audioCtx.state === 'suspended' && !playablesPaused) {
-            void audioCtx.resume().catch(error => reportPlayablesError('Game audio could not be resumed.', error));
-          }
-          if (settings.music && !playablesPaused) startMusic();
-        }
-      });
-      ytgame.system.onPause(pauseForPlayables);
-      ytgame.system.onResume(resumeFromPlayables);
-    }
     if (settings.music) startMusic();
-    draw();
-    loadingScreen.classList.add('hidden');
-    if (inPlayables) ytgame.game.gameReady();
-    animationFrameId = requestAnimationFrame(loop);
-    })();
+    requestAnimationFrame(loop);
   </script>
 </body>
 </html>

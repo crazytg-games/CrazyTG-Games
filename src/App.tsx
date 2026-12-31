@@ -35,9 +35,8 @@ import {
 } from './data/games';
 import {
   clearAccount,
-  createFriendCode,
   describeAuthError,
-  fetchInvites,
+  claimUsername,
   fetchPlayers,
   publishProfile,
   readAccount,
@@ -47,8 +46,8 @@ import {
   subscribeGoogleAuth,
   writeAccount,
 } from './lib/players';
-import type { GameInvite, GoogleUser, PlayerAccount, PublicPlayer } from './lib/players';
-import { buildNotices, readReadIds, writeReadIds } from './lib/tgbot';
+import type { GoogleUser, PlayerAccount, PublicPlayer } from './lib/players';
+import { updateBot, readReadIds, writeReadIds } from './lib/tgbot';
 
 const NAV_TITLES: Record<NavKey, string> = {
   home: 'All',
@@ -74,71 +73,6 @@ function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-/** Bold stylized "CRAZY LIMIT" logo badge drawn over the cover art. */
-function CrazyLimitBadge({ large = false }: { large?: boolean }) {
-  return (
-    <div className="absolute inset-x-0 top-0 flex justify-center pt-2.5 sm:pt-3 pointer-events-none">
-      <div
-        className={`-skew-x-12 rounded-md border-2 border-white/85 bg-gradient-to-r from-red-600 via-red-500 to-orange-500 shadow-[0_6px_20px_rgba(239,68,68,0.55)] ${
-          large ? 'px-6 py-2' : 'px-3 py-1'
-        }`}
-      >
-        <span
-          className={`block skew-x-12 font-display font-black italic uppercase leading-none tracking-wider text-white ${
-            large ? 'text-3xl sm:text-5xl' : 'text-base sm:text-lg'
-          }`}
-          style={{ textShadow: '0 2px 0 rgba(0,0,0,0.45)' }}
-        >
-          Crazy Limit
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** Crisp fallback used when the cover image file is missing. */
-function CoverFallback({ accent }: { accent: string }) {
-  return (
-    <div
-      className="w-full h-full relative"
-      style={{ background: `linear-gradient(180deg, #0b1020 0%, #1a1030 55%, ${accent}55 100%)` }}
-      aria-hidden="true"
-    >
-      <div className="absolute inset-x-[18%] top-[30%] bottom-0 flex justify-between">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <span key={i} className="w-0.5 h-full bg-white/20" />
-        ))}
-      </div>
-      <div
-        className="absolute left-1/2 bottom-[-18%] -translate-x-1/2 w-[46%] aspect-square rounded-full border-[10px] border-slate-900/90"
-        style={{ boxShadow: `0 0 30px ${accent}66` }}
-      />
-    </div>
-  );
-}
-
-function GameThumb({ game, large = false }: { game: PortalGame; large?: boolean }) {
-  const [coverFailed, setCoverFailed] = useState(false);
-  if (!game.cover) return <GameCardArtwork id={game.id} />;
-  return (
-    <div className="relative w-full h-full overflow-hidden bg-[#0b1020]">
-      {coverFailed ? (
-        <CoverFallback accent={game.accentColor} />
-      ) : (
-        <img
-          src={game.cover}
-          alt={game.title}
-          loading="lazy"
-          onError={() => setCoverFailed(true)}
-          className="w-full h-full object-cover object-[50%_60%]"
-        />
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#090d1a]/55 via-transparent to-[#090d1a]/25 pointer-events-none" />
-      <CrazyLimitBadge large={large} />
-    </div>
-  );
-}
-
 /** Clean CrazyGames-style card: artwork, title and tag badges only. */
 function GameCard({ game, onOpen }: { game: PortalGame; onOpen: (g: PortalGame) => void }) {
   return (
@@ -149,7 +83,7 @@ function GameCard({ game, onOpen }: { game: PortalGame; onOpen: (g: PortalGame) 
     >
       <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#090e1c] border border-white/10 group-hover:border-cyan-300/70 shadow-[0_10px_28px_rgba(2,6,23,0.6)] transition-all duration-200 group-hover:-translate-y-1 group-hover:shadow-[0_14px_34px_rgba(34,211,238,0.22)]">
         <div className="w-full h-full transition-transform duration-300 group-hover:scale-105">
-          <GameThumb game={game} />
+          <GameCardArtwork id={game.id} />
         </div>
       </div>
       <div className="pt-2.5 px-0.5 space-y-1.5">
@@ -260,49 +194,24 @@ function GamePage({ game, stats, feedbackSignal, defaultName, onBack, onSuggest 
         ref={playerRef}
         className="relative w-full aspect-video min-h-[300px] max-h-[80vh] overflow-hidden rounded-2xl bg-[#0f172a] border border-cyan-400/30 shadow-[0_24px_64px_rgba(2,6,23,0.75)]"
       >
-        {game.playable ? (
-          <>
-            <iframe
-              ref={iframeRef}
-              {...(embeddedHtml ? { srcDoc: embeddedHtml } : { src: '/assets/aistudio/CrazyBird_545ef048.html' })}
-              title={`${game.title} — Playable Game`}
-              onLoad={() => iframeRef.current?.focus()}
-              className="w-full h-full border-0 block"
-              allow="autoplay; fullscreen"
-              allowFullScreen
-            />
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090d1a]/80 hover:bg-[#090d1a] text-cyan-200 text-xs font-bold border border-cyan-400/35 backdrop-blur-sm cursor-pointer"
-            >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
-            </button>
-          </>
-        ) : (
-          <div className="absolute inset-0">
-            <GameThumb game={game} large />
-            <div className="absolute inset-0 bg-[#060912]/55" />
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
-              <span className="px-4 py-1.5 rounded-full bg-orange-500 text-slate-950 text-xs sm:text-sm font-black tracking-widest">
-                COMING SOON
-              </span>
-              <p className="max-w-md text-sm sm:text-base text-slate-200 font-medium">
-                {game.title} is still in development. Tell us which cars and tracks you want to see!
-              </p>
-              <button
-                type="button"
-                onClick={onSuggest}
-                className="px-5 py-2.5 rounded-xl text-slate-950 font-display font-black text-sm cursor-pointer hover:brightness-110 transition"
-                style={{ backgroundColor: game.accentColor }}
-              >
-                Suggest Cars or Tracks
-              </button>
-            </div>
-          </div>
-        )}
+        <iframe
+          ref={iframeRef}
+          {...(embeddedHtml ? { srcDoc: embeddedHtml } : { src: '/assets/aistudio/CrazyBird_545ef048.html' })}
+          title={`${game.title} — Playable Game`}
+          onLoad={() => iframeRef.current?.focus()}
+          className="w-full h-full border-0 block"
+          allow="autoplay; fullscreen"
+          allowFullScreen
+        />
+        <button
+          type="button"
+          onClick={() => void toggleFullscreen()}
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090d1a]/80 hover:bg-[#090d1a] text-cyan-200 text-xs font-bold border border-cyan-400/35 backdrop-blur-sm cursor-pointer"
+        >
+          {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+        </button>
       </div>
 
       {/* Below the game: title, tags, controls & description */}
@@ -318,9 +227,6 @@ function GamePage({ game, stats, feedbackSignal, defaultName, onBack, onSuggest 
                 {tag}
               </span>
             ))}
-            {game.comingSoon && (
-              <span className="px-2.5 py-1 rounded-lg bg-orange-500 text-xs font-black text-slate-950">COMING SOON</span>
-            )}
           </div>
           {game.id === 'crazy-bird' && (
             <div className="flex items-center gap-4 text-sm text-slate-300 tabular-nums">
@@ -394,7 +300,6 @@ export default function App() {
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [botOpen, setBotOpen] = useState(false);
   const [players, setPlayers] = useState<PublicPlayer[]>([]);
-  const [invites, setInvites] = useState<GameInvite[]>([]);
   const [readIds, setReadIds] = useState<string[]>(() => readReadIds());
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -452,12 +357,15 @@ export default function App() {
     lastLinkedGoogleUid.current = user.uid;
     const requestId = ++profileRequest.current;
 
-    void resolveGoogleAccount(user, readAccount())
+    void resolveGoogleAccount(user)
       .then((next) => {
         if (requestId !== profileRequest.current) return;
-        // Persist the linked player profile and notify React immediately so
-        // the header reflects Google's display name and profile photo.
-        writeAccount(next);
+        if (next) writeAccount(next);
+        else {
+          clearAccount();
+          setAuthError('Choose a unique username to finish creating your profile.');
+          setAccountOpen(true);
+        }
         setAccount(next);
         setSyncState('idle');
       })
@@ -546,16 +454,6 @@ export default function App() {
       } catch {
         /* offline — keep last data */
       }
-      if (account) {
-        try {
-          const inv = await fetchInvites(account.friendCode);
-          if (!cancelled) setInvites(inv);
-        } catch {
-          /* offline — keep last data */
-        }
-      } else if (!cancelled) {
-        setInvites([]);
-      }
     };
     void load();
     const timer = window.setInterval(() => void load(), 60000);
@@ -566,10 +464,8 @@ export default function App() {
   }, [account]);
 
   const notices = useMemo(
-    () => buildNotices({ account, stats, players, invites, now: Date.now() }),
-    // readIds is included so the streak/reset text refreshes whenever the panel is used
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [account, stats, players, invites, readIds],
+    () => updateBot({ account, stats, players }),
+    [account, stats, players],
   );
   const unreadCount = notices.filter((n) => !readIds.includes(n.id)).length;
 
@@ -585,15 +481,11 @@ export default function App() {
   };
 
   const handleSaveAccount = async (username: string, avatar: string, customAvatar?: string) => {
-    try {
-      const next: PlayerAccount = account
-        ? { ...account, username, avatar, ...(customAvatar ? { customAvatar } : { customAvatar: undefined }) }
-        : { username, avatar, ...(customAvatar ? { customAvatar } : {}), friendCode: await createFriendCode() };
-      writeAccount(next);
-      setAccount(next); // the effect above publishes it to Firebase
-    } catch {
-      setSyncState('error');
-    }
+    if (!googleAuthUser) throw new Error('Sign in with Google to claim a username.');
+    const next = await claimUsername(googleAuthUser, username, avatar, customAvatar);
+    writeAccount(next);
+    setAccount(next);
+    setAuthError('');
   };
 
   const toggleNav = () => {
@@ -693,7 +585,7 @@ export default function App() {
   };
 
   const accountLabel = googleAuthUser?.displayName
-    ?? (account ? (account.googleName ?? account.username) : 'Sign Up');
+    ?? (account ? (account.username) : 'Sign Up');
   const accountPhotoURL = account?.customAvatar || googleAuthUser?.photoURL || account?.photoURL || '';
   const isGoogleSignedIn = Boolean(googleAuthUser || account?.googleUid);
 
@@ -926,7 +818,7 @@ export default function App() {
                 game={selectedGame}
                 stats={stats}
                 feedbackSignal={feedbackSignal}
-                defaultName={account?.googleName ?? account?.username}
+                defaultName={account?.username}
                 onBack={backToGames}
                 onSuggest={() => {
                   handleSuggest();

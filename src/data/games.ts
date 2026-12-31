@@ -55,29 +55,7 @@ export const PORTAL_GAMES: PortalGame[] = [
     featured: true,
     accentColor: '#22d3ee',
   },
-  {
-    id: 'crazy-limit',
-    title: 'Crazy Limit',
-    tagline:
-      'High-speed 4-lane highway traffic racer with Nitro boosts, Near-Miss combos, Car Tuning Garage & 1v1 live multiplayer room codes.',
-    description:
-      'Crazy Limit is a high-speed, first-person highway traffic racer. Weave through four lanes of traffic, chain Near-Miss combos for bonus points, and hit the Nitro to push past the limit. Tune your car in the Garage, then challenge a friend in 1v1 live multiplayer using a private room code. Crazy Limit is still in development — tell us which cars and tracks you want in the feedback section below.',
-    controls: [
-      { keys: '← → / A D', action: 'Steer (tilt or swipe on mobile)' },
-      { keys: '↑ / W', action: 'Accelerate' },
-      { keys: '↓ / S', action: 'Brake' },
-      { keys: 'Shift', action: 'Nitro boost' },
-    ],
-    categories: ['Action', 'Arcade', 'Racing'],
-    tags: ['Multiplayer', '3D Racing'],
-    playable: false,
-    comingSoon: true,
-    isNew: true,
-    featured: true,
-    cover: '/crazy-limit-cover.png',
-    legacyTitles: ['Crazy Highway: Traffic Limits', 'Crazy Highway: Traffic Limits — Multiplayer'],
-    accentColor: '#f97316',
-  },
+
 ];
 
 export function getGameById(id: string): PortalGame | undefined {

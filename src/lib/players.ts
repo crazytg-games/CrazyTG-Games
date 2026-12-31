@@ -53,16 +53,6 @@ export interface Friend extends PublicPlayer {
   addedAt: number;
 }
 
-export interface GameInvite {
-  id: string;
-  fromName: string;
-  fromCode: string;
-  fromAvatar: string;
-  game: string;
-  room: string;
-  createdAt: number;
-}
-
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
@@ -391,54 +381,78 @@ export function describeAuthError(err: unknown): string {
 
 const googleLinkUrl = (uid: string) => `${DB_URL}/googleLinks/${encodeURIComponent(uid)}.json`;
 
-/**
- * Builds the player account for a Google user. The friend code is stable:
- * same device → kept; another device → looked up in `googleLinks/{uid}`; an existing guest
- * account is upgraded in place so friends are not lost; otherwise a new code is created.
- */
-export async function resolveGoogleAccount(user: GoogleUser, existing: PlayerAccount | null): Promise<PlayerAccount> {
-  let friendCode: string | null = null;
+export async function idToken(): Promise<string> {
+  const u = (loadFirebase().auth as { currentUser: { getIdToken(): Promise<string> } | null }).currentUser;
+  if (!u) throw new Error('Please sign in with Google first.');
+  return u.getIdToken();
+}
+const authed = async (path: string) => `${DB_URL}/${path}.json?auth=${await idToken()}`;
+/** Throws on any failure, so a network error is never mistaken for a new player. */
+async function dbGet(path: string): Promise<unknown> {
+  const res = await fetch(await authed(path), { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Could not load your profile (HTTP ${res.status}).`);
+  return res.json();
+}
 
-  if (existing && existing.googleUid === user.uid) {
-    friendCode = existing.friendCode;
-  } else {
-    try {
-      const res = await fetch(googleLinkUrl(user.uid), { cache: 'no-store' });
-      if (res.ok) {
-        const linked: unknown = await res.json();
-        const key = typeof linked === 'string' ? normalizeCode(linked) : null;
-        if (key) friendCode = toDisplayCode(key);
-      }
-    } catch {
-      /* offline — fall through */
-    }
-    if (!friendCode && existing && !existing.googleUid) friendCode = existing.friendCode;
-    if (!friendCode) friendCode = await createFriendCode();
-  }
+export const USERNAME_RULE = /^[A-Za-z0-9_]{3,20}$/;
 
-  const keep = existing && existing.googleUid === user.uid ? existing : null;
-  const account: PlayerAccount = {
-    username: user.displayName.slice(0, 20),
-    avatar: keep?.avatar ?? existing?.avatar ?? AVATARS[0],
-    friendCode,
+function toAccount(user: GoogleUser, v: Record<string, unknown>): PlayerAccount {
+  return {
+    username: String(v.username),
+    avatar: typeof v.avatar === 'string' ? v.avatar : AVATARS[0],
+    friendCode: String(v.friendCode),
     googleUid: user.uid,
     googleName: user.displayName.slice(0, 40),
     ...(user.photoURL ? { photoURL: user.photoURL } : {}),
-    ...(keep?.customAvatar || existing?.customAvatar ? { customAvatar: keep?.customAvatar ?? existing?.customAvatar } : {}),
+    ...(typeof v.customAvatar === 'string' ? { customAvatar: v.customAvatar } : {}),
   };
-  // Keep a username the player customised on this account.
-  if (keep && keep.username && keep.username !== keep.googleName?.slice(0, 20)) account.username = keep.username;
+}
 
-  try {
-    await fetch(googleLinkUrl(user.uid), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(codeKey(friendCode)),
-    });
-  } catch {
-    /* link will be written on the next sign-in */
+/** Atomically reserves the name and saves the profile. The database rules reject a taken name. */
+export async function claimUsername(
+  user: GoogleUser, username: string, avatar: string, customAvatar?: string,
+): Promise<PlayerAccount> {
+  const name = username.trim();
+  if (!USERNAME_RULE.test(name)) throw new Error('Use 3–20 letters, numbers or underscores.');
+  const lower = name.toLowerCase();
+  const old = await dbGet(`users/${user.uid}`);
+  let friendCode = isRecord(old) ? String(old.friendCode) : '';
+  if (!friendCode) {
+    const linked = await dbGet(`googleLinks/${user.uid}`);
+    const key = typeof linked === 'string' ? normalizeCode(linked) : null;
+    friendCode = key ? toDisplayCode(key) : (readAccount()?.friendCode ?? (await createFriendCode()));
   }
-  return account;
+  const profile = { username: name, usernameLower: lower, avatar, friendCode, ...(customAvatar ? { customAvatar } : {}) };
+  const update: Record<string, unknown> = {
+    [`usernames/${lower}`]: user.uid,
+    [`users/${user.uid}`]: profile,
+    [`googleLinks/${user.uid}`]: codeKey(friendCode),
+  };
+  if (isRecord(old) && old.usernameLower !== lower) update[`usernames/${String(old.usernameLower)}`] = null;
+  const res = await fetch(await authed(''), { method: 'PATCH', body: JSON.stringify(update) });
+  if (!res.ok) {
+    const owner = await dbGet(`usernames/${lower}`);
+    if (owner && owner !== user.uid) throw new Error(`“${name}” is already taken. Please choose another username.`);
+    throw new Error('Your profile could not be saved. Please try again.');
+  }
+  return toAccount(user, profile);
+}
+
+/** The saved profile, or null when this player still has to choose a username. */
+export async function resolveGoogleAccount(user: GoogleUser): Promise<PlayerAccount | null> {
+  const saved = await dbGet(`users/${user.uid}`);
+  if (isRecord(saved)) return toAccount(user, saved);
+  // Players from the old system: keep their previous name if it is valid and free.
+  const linked = await dbGet(`googleLinks/${user.uid}`);
+  if (typeof linked !== 'string') return null;
+  const prev = await dbGet(`players/${linked}`);
+  if (!isRecord(prev) || !USERNAME_RULE.test(String(prev.username))) return null;
+  try {
+    return await claimUsername(user, String(prev.username), String(prev.avatar ?? AVATARS[0]),
+      typeof prev.customAvatar === 'string' ? prev.customAvatar : undefined);
+  } catch {
+    return null;
+  }
 }
 
 /* ───────────── Firebase: public profiles ───────────── */
@@ -460,7 +474,9 @@ function parsePlayer(key: string, v: unknown): PublicPlayer | null {
 
 /** PUT the player's public profile to `players/{friendCode}.json`. Throws on failure. */
 export async function publishProfile(account: PlayerAccount, stats: CrazyBirdStats): Promise<void> {
-  const profile: PublicPlayer = {
+  if (!account.googleUid) return;
+  const profile: PublicPlayer & { uid: string } = {
+    uid: account.googleUid,
     username: account.username,
     friendCode: account.friendCode,
     avatar: account.avatar,
@@ -470,7 +486,7 @@ export async function publishProfile(account: PlayerAccount, stats: CrazyBirdSta
     coins: stats.coins,
     lastSeen: Date.now(),
   };
-  const res = await fetch(playerUrl(codeKey(account.friendCode)), {
+  const res = await fetch(await authed(`players/${codeKey(account.friendCode)}`), {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(profile),
@@ -549,57 +565,6 @@ export function mergeFriendProfiles(friends: Friend[], players: PublicPlayer[]):
     const fresh = byKey.get(codeKey(f.friendCode));
     return fresh ? { ...fresh, addedAt: f.addedAt } : f;
   });
-}
-
-/* ───────────── Multiplayer invites (Crazy Limit) ───────────── */
-
-export const HIGHWAY_TITLE = 'Crazy Limit';
-
-/** POSTs an invite to `invites/{friendCode}.json` and returns the room code. */
-export async function sendInvite(from: PlayerAccount, toFriendCode: string): Promise<string> {
-  const room = randomChars(4);
-  const body: Omit<GameInvite, 'id'> = {
-    fromName: from.username,
-    fromCode: from.friendCode,
-    fromAvatar: from.avatar,
-    game: HIGHWAY_TITLE,
-    room,
-    createdAt: Date.now(),
-  };
-  const res = await fetch(`${DB_URL}/invites/${encodeURIComponent(codeKey(toFriendCode))}.json`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return room;
-}
-
-/** Invites addressed to you from the last 24 hours, newest first. */
-export async function fetchInvites(myFriendCode: string): Promise<GameInvite[]> {
-  const res = await fetch(`${DB_URL}/invites/${encodeURIComponent(codeKey(myFriendCode))}.json`, {
-    cache: 'no-store',
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data: unknown = await res.json();
-  if (!isRecord(data)) return [];
-  const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-  const out: GameInvite[] = [];
-  for (const [id, v] of Object.entries(data)) {
-    if (!isRecord(v)) continue;
-    const createdAt = num(v.createdAt);
-    if (createdAt < cutoff) continue;
-    out.push({
-      id,
-      fromName: typeof v.fromName === 'string' ? v.fromName.slice(0, 20) : 'A friend',
-      fromCode: typeof v.fromCode === 'string' ? v.fromCode : '',
-      fromAvatar: typeof v.fromAvatar === 'string' && v.fromAvatar ? v.fromAvatar : AVATARS[0],
-      game: typeof v.game === 'string' ? v.game : HIGHWAY_TITLE,
-      room: typeof v.room === 'string' ? v.room.slice(0, 8) : '',
-      createdAt,
-    });
-  }
-  return out.sort((a, b) => b.createdAt - a.createdAt);
 }
 
 /* ───────────── Misc ───────────── */

@@ -1,21 +1,11 @@
 <!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>Crazy Slide</title>
 <style>
-*{box-sizing:border-box;user-select:none;-webkit-user-select:none}body{margin:0;overflow:hidden;font:700 14px system-ui;color:#fff;background:#5cc8ff}
-canvas{display:block}
-#bar{position:fixed;top:14px;left:50%;width:min(48vw,340px);height:10px;margin-left:max(-24vw,-170px);background:#fff9;border-radius:9px;box-shadow:0 2px 8px #0005;border:2px solid #fff}
-#bar i{position:absolute;top:-4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px #0006}
-#bar:after{content:'🏁';position:absolute;right:-26px;top:-7px;font-size:18px}
-#hud{position:fixed;top:34px;left:12px;text-shadow:0 2px 5px #0009;font-size:16px;white-space:pre;line-height:1.35}
-#top{position:fixed;top:10px;right:10px}
-button{font:700 14px system-ui;color:#fff;background:#0c1224d9;border:1px solid #22d3ee88;border-radius:10px;padding:9px 14px;margin:3px;cursor:pointer}
-button.on{background:linear-gradient(135deg,#06b6d4,#0284c7);border-color:#67e8f9}
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;background:#08102acc;text-align:center;overflow:auto;padding:16px}
-h1{margin:4px 0 8px;font-size:36px;color:#67e8f9;text-shadow:0 3px 10px #0008}
-#touch{display:none}#touch button{position:fixed;margin-bottom:env(safe-area-inset-bottom);width:62px;height:62px;touch-action:none}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}body{margin:0;overflow:hidden;font:600 14px system-ui;color:#fff;background:#5cc8ff}
+canvas{display:block}#hud{position:fixed;top:8px;left:10px;text-shadow:0 2px 4px #000;font-size:17px;white-space:pre}
+#bar{position:fixed;top:14px;left:50%;width:min(46vw,340px);height:8px;margin-left:max(-23vw,-170px);background:#fff;border-radius:9px;box-shadow:0 2px 6px #0006}#bar i{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;border:2px solid #fff}#bar:after{content:'🏁';position:absolute;right:-24px;top:-6px}#hud{top:34px!important}#top{position:fixed;top:48px;right:10px}button{font:700 14px system-ui;color:#fff;background:#0c1224d9;border:1px solid #22d3ee88;border-radius:10px;padding:9px 13px;margin:3px}
+button.on{background:#0891b2}#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#08102acc;text-align:center;overflow:auto;padding:12px}
+h1{margin:4px;font-size:34px;color:#67e8f9}#touch{display:none}#touch button{position:fixed;margin-bottom:env(safe-area-inset-bottom);width:62px;height:62px;touch-action:none}
 @media(pointer:coarse){#touch{display:block}}
-.card{background:#0f172ae6;border:2px solid #22d3ee66;border-radius:18px;padding:18px 24px;max-width:420px;width:92%;box-shadow:0 16px 40px #0009}
-.row-lb{display:flex;justify-content:space-between;padding:5px 10px;border-radius:8px;margin:3px 0;background:#ffffff12}
-.row-lb.me{background:#06b6d444;border:1px solid #67e8f9}
 </style>
 <div id=bar></div><div id=hud></div><div id=top><button id=pb>⏸</button><button id=rb>↻</button></div>
 <div id=touch><button data-k=left style="left:10px;bottom:50px">◀</button><button data-k=right style="left:142px;bottom:50px">▶</button><button data-k=up style="left:76px;bottom:110px">▲</button><button data-k=down style="left:76px;bottom:10px">▼</button><button data-k=jump style="right:16px;bottom:30px;width:90px;height:90px">JUMP<br>GLIDE</button></div>
@@ -26,7 +16,7 @@ const T=THREE,$=i=>document.getElementById(i);
 let name='Guest',uid='';try{const a=JSON.parse(localStorage.crazytgAccountV1);name=a.username||name;uid=a.googleUid||''}catch(e){}
 const KEY='crazySlideV1:'+(uid||name),DB='https://crazytg-games-default-rtdb.asia-southeast1.firebasedatabase.app';
 let save={coins:0,level:0,unlocked:0,skin:0,hero:0,mode:1,skins:[0],heroes:[0,1,2],done:[],ach:[],best:{},stamp:0},cloud=uid?'connecting…':'sign in to sync';
-try{Object.assign(save,JSON.parse(localStorage[KEY]||localStorage['crazySlideV1:'+name]))}catch(e){}
+try{Object.assign(save,JSON.parse(localStorage[KEY]||localStorage['crazySlideV1:'+name]|| '{}'))}catch(e){}
 const local=()=>{try{localStorage[KEY]=JSON.stringify(save)}catch(e){}};
 let synced=false;
 async function url(){return `${DB}/slideSaves/${uid}.json?auth=${await parent.crazytg.idToken()}`}
@@ -40,9 +30,163 @@ async function pull(tries=0){if(!uid)return;try{const r=await fetch(await url())
 const MODES=['Practice','Race','Time Trial','Vs AI: Hard'],HEROES=['Finn','Nova','Bolt','Kiko'],SKINS=[['Lagoon',0x06b6d4,0],['Coral',0xfb7185,50],['Lime',0x84cc16,120],['Gold',0xfacc15,250]];
 const LEVELS=[{n:'Splash Bay',tiers:3,w:6.2,amp:14,ai:0},{n:'Sunset Twist',tiers:4,w:5.5,amp:20,ai:1.5},{n:'Sky Plunge',tiers:5,w:4.8,amp:26,ai:3}];
 const R=new T.WebGLRenderer({antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,1.5));document.body.prepend(R.domElement);
-const cam=new T.PerspectiveCamera(68,1,.5,750);
+const cam=new T.PerspectiveCamera(68,1,.5,700);
 const size=()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',size);size();
 let L,slides,scene,racers,me,coins,pads,drops,state='menu',time,count,order;
 const mat=c=>new T.MeshLambertMaterial({color:c});
 const cx=s=>L.amp*Math.sin(s/60)+L.amp*.35*Math.sin(s/23);
-const lip=(q,s)=>q.end?0:Math.max(0,s-q.s
+const lip=(q,s)=>q.end?0:Math.max(0,s-q.s1+14)**2*.022;
+const kick=(q,s)=>q.kick&&s>q.kick-10&&s<=q.kick?(s-q.kick+10)**2*.028:0;
+const sy=(q,s,u)=>q.dy-s*.2+lip(q,s)+kick(q,s)+.07*(u-q.dx)**2;
+function build(){
+ L=LEVELS[save.level||0];scene=new T.Scene();scene.background=new T.Color([0x149cff,0xff9e7a,0x27317a][save.level||0]);scene.fog=new T.Fog(scene.background,90,420);
+ scene.add(new T.HemisphereLight(0xffffff,0x336688,1.1));
+ slides=[];for(let i=0;i<L.tiers;i++)slides.push({s0:i?i*210-45:0,s1:(i+1)*210,dx:i%2?11:0,dy:-i*13,w:L.w});
+ for(let i=1;i<L.tiers-1;i++)slides.push({s0:i*210+5,s1:(i+1)*210+20,dx:-17,dy:-i*13-7,w:L.w*.68,alt:true});
+ slides.forEach((q,i)=>{if(i<L.tiers-1)q.kick=q.s0+140});
+ const end=L.tiers*210;slides[L.tiers-1].end=true;
+ slides.push({s0:320,s1:470,dx:25,dy:-22,w:4.4,bonus:true});
+ const cv=document.createElement('canvas');cv.width=cv.height=128;const g=cv.getContext('2d');g.fillStyle='#8fd8ea';g.fillRect(0,0,128,128);g.strokeStyle='#ffffff';g.lineWidth=5;
+ for(let i=0;i<22;i++){const x=(i*47)%128,y=(i*71)%128,r=10+i%4*4;for(const dx of[-128,0,128])for(const dy of[-128,0,128]){g.beginPath();g.ellipse(x+dx,y+dy,r,r*.75,i,0,7);g.stroke()}}
+ L.tex=new T.CanvasTexture(cv);L.tex.wrapS=L.tex.wrapT=T.RepeatWrapping;
+ slides.forEach(q=>{const p=[],uv=[],col=[],ix=[],N=Math.ceil((q.s1-q.s0)/2),M=10,c=new T.Color();
+  for(let a=0;a<=N;a++){const s=q.s0+(q.s1-q.s0)*a/N;for(let b=0;b<=M;b++){const o=(b/M*2-1)*q.w,u=q.dx+o;p.push(cx(s)+u,sy(q,s,u),-s);uv.push(b/M*3,s/8);
+    c.set(q.bonus?0xfde047:q.alt?0xff9ed8:0x19d3e6);col.push(c.r,c.g,c.b);
+    if(a<N&&b<M){const k=a*(M+1)+b;ix.push(k,k+1,k+M+1,k+1,k+M+2,k+M+1)}}}
+  const G=new T.BufferGeometry();G.setAttribute('position',new T.Float32BufferAttribute(p,3));G.setAttribute('uv',new T.Float32BufferAttribute(uv,2));G.setAttribute('color',new T.Float32BufferAttribute(col,3));G.setIndex(ix);G.computeVertexNormals();
+  scene.add(new T.Mesh(G,new T.MeshPhongMaterial({map:L.tex,vertexColors:true,side:T.DoubleSide,shininess:120,emissive:0x0a4a5a})));
+  for(const e of[-1,1]){const pts=[];for(let a=0;a<=N;a++){const z=q.s0+(q.s1-q.s0)*a/N,u=q.dx+e*q.w;pts.push(new T.Vector3(cx(z)+u,sy(q,z,u)+.25,-z))}
+   scene.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),N,.78,8),new T.MeshPhongMaterial({color:q.bonus?0xf59e0b:q.alt?0xec4899:0x8b5cf6,shininess:100})))}});
+ const sea=new T.Mesh(new T.PlaneGeometry(900,end+900),new T.MeshPhongMaterial({color:[0x0c8ef0,0xd9746a,0x1e2a6b][save.level||0],shininess:40}));
+ sea.rotation.x=-Math.PI/2+Math.atan(.2);sea.position.set(0,-end*.1-75,-end/2);scene.add(sea);
+ const dummy=new T.Object3D(),many=(geo,col,n,f)=>{const m=new T.InstancedMesh(geo,mat(col),n);for(let i=0;i<n;i++){dummy.scale.setScalar(1);f(dummy,i);dummy.updateMatrix();m.setMatrixAt(i,dummy.matrix)}scene.add(m)};
+ const side=i=>(i%2?1:-1)*(55+i*37%60),at=i=>i*(end+100)/40,floor=i=>-at(i)*.2-73;
+ many(new T.CylinderGeometry(9,13,5,9),[0xfde68a,0xb45309,0x475569][save.level||0],40,(d,i)=>d.position.set(side(i),floor(i),-at(i)));
+ many(new T.CylinderGeometry(.7,1.2,16,6),0x92400e,40,(d,i)=>d.position.set(side(i),floor(i)+10,-at(i)));
+ many(new T.ConeGeometry(7,[6,10,16][save.level||0],7),[0x22c55e,0xf97316,0xa5b4fc][save.level||0],40,(d,i)=>d.position.set(side(i),floor(i)+20,-at(i)));
+ many(new T.SphereGeometry(6,7,5),0xffffff,30,(d,i)=>{d.position.set(side(i)*1.6,30-i*end*.2/30,-i*end/30);d.scale.set(2.4,.7,1.3)});
+ const posts=[];slides.forEach(q=>{for(let z=q.s0+10;z<q.s1;z+=45)posts.push([q,z])});
+ many(new T.CylinderGeometry(.35,.35,30,5),0xe2e8f0,posts.length,(d,i)=>{const[q,z]=posts[i];d.position.set(cx(z)+q.dx+q.w*.9,q.dy-z*.2-15,-z)});
+ const sun=new T.DirectionalLight(0xfff1c9,.9);sun.position.set(30,60,20);scene.add(sun);
+ L.mark=new T.Mesh(new T.RingGeometry(.8,1.3,20),new T.MeshBasicMaterial({color:0x4ade80,side:T.DoubleSide,depthTest:false}));L.mark.rotation.x=-Math.PI/2;L.mark.visible=false;scene.add(L.mark);
+ pads=[];const padMat=mat(0xf97316);
+ slides.forEach(q=>{for(let s=q.s0+85;s<q.s1-40;s+=95){const u=q.dx+(Math.sin(s)>0?1.2:-1.2),m=new T.Mesh(new T.BoxGeometry(3.2,.2,5),padMat);
+  m.position.set(cx(s)+u,sy(q,s,u)+.15,-s);scene.add(m);pads.push({q,s,u})}});
+ coins=[];const cg=new T.TorusGeometry(.7,.25,8,16),cm=mat(0xffd400);
+ slides.forEach(q=>{for(let s=q.s0+60;s<q.s1-20;s+=q.bonus?9:q.alt?12:26){const u=q.dx+Math.sin(s)*q.w*.6,m=new T.Mesh(cg,cm);m.position.set(cx(s)+u,sy(q,s,u)+1,-s);scene.add(m);coins.push(m)}});
+ for(let i=0;i<9;i++){const f=new T.Mesh(new T.BoxGeometry(2,1.6,.3),mat(i%2?0xffffff:0x111111));const u=slides[L.tiers-1].dx-L.w+i*L.w/4;f.position.set(cx(end-8)+u,sy(slides[L.tiers-1],end-8,u)+7,-end+8);scene.add(f)}
+ L.end=end-8;
+ const solo=save.mode===0||save.mode===2;
+ const crew=[['You'],['Mako','safe',0xef4444],['Pip','daring',0xf97316],['Ziggy','shortcut',0x8b5cf6],['Luna','aggressive',0xec4899],['Rex','clumsy',0x22c55e]];
+ racers=crew.slice(0,solo?1:6).map(([n,style,col],i)=>{const m=hero(i?i%4:save.hero,i?col:SKINS[save.skin][1]);scene.add(m);
+  return{n:i?n:name,m,ai:i>0,style,s:10-i*1.6,u:(i%3-1)*3,y:0,vy:0,v:14,boost:0,q:slides[0],cp:0,done:0,bias:(i-3)*.5,
+   pace:({safe:-4,daring:-3,shortcut:-3,aggressive:-1,clumsy:-4}[style]||0)+L.ai+(save.mode===3?3:0)}});
+ me=racers[0];racers.forEach(r=>r.y=sy(r.q,r.s,r.u));
+ drops=[];for(let i=0;i<90;i++){const d=new T.Mesh(new T.SphereGeometry(.18,5,4),mat(0xe0f7ff));d.visible=false;d.life=0;scene.add(d);drops.push(d)}
+ time=0;order=[];L.got=0;L.lands=0;L.falls=0;racers.forEach(place);follow(1);
+}
+function hero(h,c){const g=new T.Group(),body=new T.Group(),skin=mat(0xffcc99),suit=mat(c);g.add(body);g.body=body;
+ const part=(geo,m,x,y,z)=>{const o=new T.Mesh(geo,m);o.position.set(x,y,z);body.add(o);return o};
+ part(new T.CapsuleGeometry(.45,.8,4,8),suit,0,.9,0);part(new T.SphereGeometry(.42,12,10),skin,0,1.95,0);
+ if(h==0)part(new T.ConeGeometry(.25,.6,6),suit,0,2.5,0);if(h==1)part(new T.TorusGeometry(.42,.1,6,16),suit,0,2.05,0);if(h==2)part(new T.BoxGeometry(.9,.22,.5),mat(0x111827),0,2.05,-.25);
+ for(const x of[-.15,.15])part(new T.SphereGeometry(.07,6,5),mat(0x111827),x,2,-.38);
+ part(new T.CylinderGeometry(.47,.42,.4,10),mat(0x1e293b),0,.55,0);
+ if(h==3){part(new T.SphereGeometry(.2,8,6),suit,-.33,2.35,0);part(new T.SphereGeometry(.2,8,6),suit,.33,2.35,0)}
+ g.limbs=[[-.6,1.3],[.6,1.3],[-.28,.35],[.28,.35]].map(([x,y])=>{const p=new T.Group();p.position.set(x,y,0);const o=new T.Mesh(new T.CapsuleGeometry(.16,.7,3,6),skin);o.position.y=-.45;p.add(o);body.add(p);return p});
+ return g}
+function splash(r,n){for(const d of drops){if(!n)break;if(d.life>0)continue;n--;d.life=.6;d.visible=true;d.position.copy(r.m.position);d.vel=[(Math.random()-.5)*9,Math.random()*8+2,Math.random()*6]}}
+let ac,beat=0;const tone=(f,d=.12,type='sine',v=.08)=>{if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)};
+setInterval(()=>{if(state==='race')tone([262,330,392,330,294,370,440,370][beat++%8],.18,'triangle',.035)},200);
+const keys={},MAP={KeyA:'left',ArrowLeft:'left',KeyD:'right',ArrowRight:'right',KeyW:'up',ArrowUp:'up',KeyS:'down',ArrowDown:'down',Space:'jump'};
+function press(k,v){if(k==='jump'&&v&&!keys.jump)keys.tap=true;keys[k]=v}
+addEventListener('keydown',e=>{if(MAP[e.code]){e.preventDefault();press(MAP[e.code],true)}if(e.code==='KeyP'||e.code==='Escape')pause()});
+addEventListener('keyup',e=>{if(MAP[e.code])press(MAP[e.code],false)});
+document.querySelectorAll('[data-k]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);press(b.dataset.k,true)};b.onpointerup=b.onpointercancel=()=>press(b.dataset.k,false)});
+let dragX=null;const C=R.domElement;C.style.touchAction='none';
+C.onpointerdown=e=>{dragX=e.clientX;C.setPointerCapture(e.pointerId)};
+C.onpointermove=e=>{if(dragX===null)return;const d=e.clientX-dragX;keys.left=d<-18;keys.right=d>18};
+C.onpointerup=C.onpointercancel=()=>{dragX=null;keys.left=keys.right=false};
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(state==='race')pause()});
+function think(r){
+ const want=r.style==='daring'?q=>q.alt:r.style==='shortcut'?q=>q.bonus:null,main=q=>!q.alt&&!q.bonus;
+ const ok=q=>q!==r.q&&r.s>q.s0-20&&r.s<q.s0+35&&r.y>sy(q,q.s0+40,q.dx);
+ let t=r.q;
+ if(r.q){const branch=want&&main(r.q)&&slides.find(q=>want(q)&&ok(q));
+  if(branch)t=r.t=branch;else{if(r.s>r.q.s1-40&&!r.q.end)t=slides.find(q=>main(q)&&q.s1>r.q.s1+40);r.t=t}}
+ else{const w=want&&slides.find(q=>want(q)&&r.s>q.s0-50&&r.s<q.s0+40&&r.y>sy(q,r.s+25,q.dx));if(w)r.t=w;t=r.t;if(!t||r.s>t.s1-15||r.y<sy(t,r.s,t.dx)-1)t=r.t=slides.find(q=>main(q)&&q.s1>r.s+20&&sy(q,r.s,q.dx)<r.y+.5)||slides[L.tiers-1]}
+ t=t||slides[L.tiers-1];
+ const d=t.dx+(r.q===t?r.bias:0)-r.u,slip=r.style==='clumsy'&&Math.sin(time*1.3)>.93;
+ return{left:d<-.6,right:d>.6,up:!!r.q&&Math.abs(d)<3&&r.style!=='safe',down:false,jump:!r.q&&!slip&&r.y-sy(t,r.s,t.dx)>3,tap:false}}
+function step(r,k,dt){
+ const dir=(k.right?1:0)-(k.left?1:0),ps=r.s,py=r.y;
+ r.boost=Math.max(0,(r.boost||0)-dt);
+ if(r.q){const q=r.q,top=31+(r.boost>0?16:0)+(r.ai?r.pace:0)+(q.alt||q.bonus?5:0)+(k.up?8:0)-(k.down?12:0);
+  r.v+=(top-r.v)*dt*(r.boost>0?2.6:.9);
+  const bend=(cx(r.s+3)-2*cx(r.s)+cx(r.s-3))/9;
+  r.u+=(dir*(k.up?10:14)-bend*r.v*r.v*.11-(r.u-q.dx)*.55)*dt;
+  const lim=q.w*.92;r.u=Math.max(q.dx-lim,Math.min(q.dx+lim,r.u));
+  r.s+=r.v*dt;
+  for(const p of pads)if(p.q===q&&Math.abs(r.s-p.s)<3&&Math.abs(r.u-p.u)<2.4&&r.boost<.2){r.boost=1.3;r.v=Math.max(r.v,42);if(!r.ai)tone(680,.15,'sawtooth',.08)}
+  if(k.tap||r.buf>0){r.buf=0;r.q=null;r.vy=8.5+r.v*.17+(!q.end&&r.s>q.s1-14?6:0);r.y+=.3;if(!r.ai)tone(520,.2,'square')}
+  else if(q.kick&&ps<q.kick&&r.s>=q.kick){r.q=null;r.vy=r.v*.4;r.y=sy(q,q.kick,r.u);splash(r,8)}
+  else if(r.s>q.s1&&!q.end){r.q=null;r.vy=r.v*.33}
+  else{r.y=sy(q,r.s,r.u);r.cp=r.s;r.home=q;if(Math.random()<dt*(r.ai?5:30))splash(r,1)}
+ }else{const glide=k.jump;
+  r.air=(r.air||0)+dt;r.buf=(r.buf||0)-dt;
+  if(k.tap){if(r.air<.15&&r.vy<=3){r.vy=8.5+r.v*.17;r.air=1}else r.buf=.18}r.v+=((glide?31:25)+(k.up?9:0)-(k.down?11:0)-r.v)*dt*1.5;
+  r.vu=(r.vu||0)+(dir*(glide?17:11)-(r.vu||0))*Math.min(1,dt*6);r.u+=r.vu*dt;r.s+=r.v*dt;r.vy-=21.5*dt;if(glide){const sink=k.up?-14.5:k.down?-8.5:-10.5;if(r.vy<sink)r.vy+=(sink-r.vy)*Math.min(1,dt*9)}r.y+=r.vy*dt;
+  for(const q of slides){if(r.s<q.s0-1||r.s>q.s1+1||Math.abs(r.u-q.dx)>q.w+.8)continue;
+   const now=sy(q,r.s,r.u);if(py>=sy(q,ps,r.u)-.8&&r.y<=now+.25&&r.vy<=2.5){if(!r.ai){if(r.air>2)award('Sky Surfer');if(q.bonus)award('Secret Slide');L.shake=.35}
+    r.u=Math.max(q.dx-q.w*.92,Math.min(q.dx+q.w*.92,r.u));r.air=0;r.vu=0;r.q=q;r.y=now;r.vy=0;r.squash=.3;splash(r,18);if(!r.ai){L.lands++;tone(180,.3,'sawtooth')}break}}
+  if(!r.q&&r.y<-r.s*.2-70){splash(r,20);const q=r.home||slides[0];r.s=Math.max(q.s0+4,Math.min(r.cp,q.s1)-35);r.u=q.dx;r.q=q;r.y=sy(q,r.s,r.u);r.v=18;r.vy=0;r.air=0;r.vu=0;r.t=null;if(!r.ai){L.falls++;tone(90,.5,'square');if(!window.auto)out()}}
+ }
+ if(r.q&&r.s>=L.end&&!r.done){r.done=time;order.push(r);if(!r.ai)finish()}
+}
+function out(){state='out';for(const k in keys)keys[k]=false;
+ show(el('h1','You fell!'),el('p',`PROGRESS: ${Math.min(100,me.cp/L.end*100|0)}%   ·   OUTS: ${L.falls} 💀`),btn('Continue from checkpoint',()=>{state='race';$('menu').style.display='none'},true),btn('Try again',start),btn('Menu',menu))}
+function place(r){r.m.position.set(cx(r.s)+r.u,r.y,-r.s)}
+function pose(r,dt,k){place(r);const air=!r.q,glide=air&&k.jump,b=r.m.body;r.squash=Math.max(0,(r.squash||0)-dt);
+ b.rotation.z+=((k.left?.45:k.right?-.45:0)-b.rotation.z)*Math.min(1,dt*7);const lean=glide?-1.35:air?-.5:-1.5;b.position.y+=((air?0:.55)-b.position.y)*Math.min(1,dt*9);b.rotation.x+=(lean-b.rotation.x)*Math.min(1,dt*9);b.scale.y=1-r.squash;
+ r.m.limbs.forEach((l,i)=>{const z=(i%2?1:-1)*(glide?(i<2?2:.7):air?(i<2?1.2:.3):(i<2?2.5+Math.sin(time*9+i*3)*.3:.25));l.rotation.z+=(z-l.rotation.z)*Math.min(1,dt*10)})}
+function follow(a){const t=new T.Vector3(cx(me.s-13)+me.u*.8,me.y+(me.q?10:11),-me.s+16);cam.position.lerp(t,a);const fov=62+me.v*.3+(me.q?0:6);cam.fov+=(fov-cam.fov)*.1;cam.updateProjectionMatrix();L.shake=Math.max(0,(L.shake||0)-.016);cam.position.y+=(Math.random()-.5)*L.shake;
+ cam.lookAt(cx(me.s+12)+me.u*.8,me.y-(me.q?1:5),-me.s-14)}
+function tick(dt){
+ if(count>0){count-=dt;return}time+=dt;
+ for(const r of racers){const k=r.ai||window.auto?think(r):keys;step(r,k,dt);pose(r,dt,k)}
+ keys.tap=false;
+ for(const a of racers)if(a.style==='aggressive')for(const b of racers)if(a!==b&&a.q&&a.q===b.q&&Math.abs(a.s-b.s)<2&&Math.abs(a.u-b.u)<1.5){const d=Math.sign(b.u-a.u)||1;b.u+=d*6*dt;a.u-=d*2*dt}
+ L.mark.visible=false;if(!me.q){let y=me.y,vy=me.vy,d=me.s,py=y;for(let i=0;i<60&&!L.mark.visible;i++){d+=me.v*.1;vy-=2.2;if(keys.jump||window.auto)vy=Math.max(vy,-11);py=y;y+=vy*.1;
+   for(const q of slides)if(d>q.s0&&d<q.s1&&Math.abs(me.u-q.dx)<q.w&&py>=sy(q,d-me.v*.1,me.u)-.4&&y<=sy(q,d,me.u)){L.mark.position.set(cx(d)+me.u,sy(q,d,me.u)+.4,-d);L.mark.visible=true;break}}}
+ for(const c of coins){c.rotation.y+=dt*3;if(c.visible&&c.position.distanceTo(me.m.position)<2.4){c.visible=false;L.got++;tone(880,.1)}}
+}
+const rank=()=>[...racers].sort((a,b)=>(a.done||1e9)-(b.done||1e9)||b.s-a.s).indexOf(me)+1;
+function btn(label,fn,on){const b=document.createElement('button');b.textContent=label;b.onclick=fn;if(on)b.className='on';return b}
+function show(...n){const m=$('menu');m.style.display='flex';m.replaceChildren(...n)}
+const el=(t,x)=>{const e=document.createElement(t);e.textContent=x;return e};
+const row=a=>{const d=el('div','');d.append(...a);return d};
+function award(a){if(save.mode&&!save.ach.includes(a)){save.ach.push(a);persist();tone(1200,.4)}}
+function menu(){state='menu';build();
+ show(el('h1','CRAZY SLIDE'),el('p',`${name} · 🪙 ${save.coins}`),
+  row(MODES.map((m,i)=>btn(m,()=>{save.mode=i;persist();menu()},save.mode===i))),
+  row(HEROES.map((h,i)=>btn(save.heroes.includes(i)?h:`🔒 ${h} 200`,()=>{if(!save.heroes.includes(i)){if(save.coins<200)return;save.coins-=200;save.heroes.push(i)}save.hero=i;persist();menu()},save.hero===i))),
+  row(SKINS.map(([n,,p],i)=>btn(save.skins.includes(i)?n:`🔒 ${n} ${p}`,()=>{if(!save.skins.includes(i)){if(save.coins<p)return;save.coins-=p;save.skins.push(i)}save.skin=i;persist();menu()},save.skin===i))),
+  row(LEVELS.map((l,i)=>btn((i>save.unlocked?'🔒 ':'')+l.n+(save.best[save.mode+'-'+i]?` ${save.best[save.mode+'-'+i].toFixed(1)}s`:''),()=>{if(i<=save.unlocked){save.level=i;persist();menu()}},save.level===i))),
+  btn('▶ START',start,true),el('p',`☁ ${cloud} · 🏅 ${save.ach.join(', ')||'no achievements yet'}`),el('p','Steer: WASD/arrows · Space: jump, hold to glide · Jump off the ramps to reach lower slides'))}
+function start(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}build();for(const k in keys)keys[k]=false;count=3;state='race';$('menu').style.display='none'}
+function pause(){if(state==='race'){state='paused';show(el('h1','Paused'),btn('Resume',()=>{state='race';$('menu').style.display='none'},true),btn('Restart',start),btn('Menu',menu))}else if(state==='paused'){state='race';$('menu').style.display='none'}}
+function finish(){state='done';const p=rank(),i=save.level,solo=racers.length<2,k=save.mode+'-'+i,prize=save.mode?L.got*2+(solo?20:[60,40,25,15,10,5][p-1]):0,record=save.mode&&(!save.best[k]||time<save.best[k]);
+ if(record)save.best[k]=time;save.coins+=prize;if(save.mode&&(solo||p<=3)){save.unlocked=Math.max(save.unlocked,Math.min(2,i+1));if(!save.done.includes(i))save.done.push(i)}
+ if(!solo&&p===1)award('Champion');if(!L.falls)award('Dry Run');persist();
+ for(let n=0;n<5;n++)splash(me,18);tone(700,.6,'triangle',.15);
+ const all=[...racers].sort((a,b)=>(a.done||1e9)-(b.done||1e9)||b.s-a.s);
+ show(el('h1',solo?'🎉 Finished!':`🎉 You finished #${p}`),el('p',`${time.toFixed(1)}s${record?' · New best!':''} · +${prize} 🪙`),...all.map((r,n)=>el('div',`${n+1}. ${r.n} ${r.done?r.done.toFixed(1)+'s':'still racing'}`)),row([btn('Race again',start,true),btn('Menu',menu)]))}
+$('pb').onclick=e=>{e.target.blur();pause()};$('rb').onclick=e=>{e.target.blur();if(state!=='menu')start()};
+let last=0;R.setAnimationLoop(t=>{const dt=Math.min(.033,(t-last)/1000);last=t;
+ if(state==='done')for(const d of drops)d.visible=false;
+ if(state==='race'){tick(dt);follow(Math.min(1,dt*7));L.tex.offset.y+=dt*1.5;
+  for(const d of drops)if(d.life>0){d.life-=dt;d.vel[1]-=20*dt;d.position.x+=d.vel[0]*dt;d.position.y+=d.vel[1]*dt;d.position.z+=d.vel[2]*dt;d.visible=d.life>0}}
+ $('hud').textContent=state==='menu'?'':count>0?`Ready… ${Math.ceil(count)}`:`💀${L.falls}  ${MODES[save.mode]}  #${rank()}/${racers.length}  ${time.toFixed(1)}s  🪙${L.got}  ${Math.min(100,me.s/L.end*100|0)}%${me.q?'':'\n🪂 Hold Space to glide'}`;
+ $('bar').style.display=state==='menu'?'none':'';if(state!=='menu')$('bar').innerHTML=[...racers].reverse().map(r=>`<i style="left:${Math.max(0,Math.min(100,r.s/L.end*100))}%;background:${r.ai?'#8b5cf6':'#facc15'}"></i>`).join('');
+ R.render(scene,cam)});
+try{menu();pull()}catch(err){show(el('h1','Startup Error'),el('p',String(err&&err.message||err)),btn('Reload',()=>location.reload(),true))}
+</script>

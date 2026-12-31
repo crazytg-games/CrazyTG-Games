@@ -1,165 +1,66 @@
-import { localDay, readLastPlayedDay } from '../data/games';
 import type { CrazyBirdStats } from '../data/games';
-import { codeKey, HIGHWAY_TITLE } from './players';
-import type { GameInvite, PlayerAccount, PublicPlayer } from './players';
+import { codeKey, readFriends } from './players';
+import type { PlayerAccount, PublicPlayer } from './players';
 
 const READ_KEY = 'crazytgBotReadV1';
 
-export type BotCategory = 'streak' | 'leaderboard' | 'highway';
-
-export interface BotNotice {
-  id: string;
-  category: BotCategory;
-  icon: string;
-  title: string;
-  body: string;
-  ts: number;
-}
+export type BotCategory = 'achievement' | 'leaderboard' | 'friends';
+export interface BotNotice { id: string; category: BotCategory; icon: string; title: string; body: string; ts: number }
 
 export function readReadIds(): string[] {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(READ_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
+    const v: unknown = JSON.parse(localStorage.getItem(READ_KEY) || '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch { return []; }
 }
-
 export function writeReadIds(ids: string[]): void {
-  try {
-    localStorage.setItem(READ_KEY, JSON.stringify(ids.slice(-200)));
-  } catch {
-    /* storage unavailable — ignore */
+  try { localStorage.setItem(READ_KEY, JSON.stringify(ids.slice(-200))); } catch { /* ignore */ }
+}
+
+interface Memory { best: number; streak: number; rank: number; friends: Record<string, number>; inbox: BotNotice[] }
+
+const pick = (seed: number, lines: string[]) => lines[seed % lines.length];
+
+/** Compares real data with what this account last saw; each event is announced once. */
+export function updateBot({ account, stats, players }: { account: PlayerAccount | null; stats: CrazyBirdStats; players: PublicPlayer[] }): BotNotice[] {
+  if (!account) return [];
+  const me = codeKey(account.friendCode);
+  const key = `crazytgBotV2:${me}`;
+  let old: Memory | null = null;
+  try { old = JSON.parse(localStorage.getItem(key) || 'null') as Memory | null; } catch { /* start fresh */ }
+
+  const inbox = [...(old?.inbox ?? [])];
+  const add = (id: string, category: BotCategory, icon: string, title: string, body: string) => {
+    if (!inbox.some((n) => n.id === `${me}:${id}`)) inbox.unshift({ id: `${me}:${id}`, category, icon, title, body, ts: Date.now() });
+  };
+
+  const others = players.filter((p) => codeKey(p.friendCode) !== me);
+  const rank = players.length ? others.filter((p) => p.bestScore > stats.bestScore).length + 1 : (old?.rank ?? 0);
+  const friends = { ...(old?.friends ?? {}) };
+
+  if (old && stats.bestScore > old.best) {
+    const s = stats.bestScore;
+    add(`best-${s}`, 'achievement', '🎯', 'New personal best', pick(s, [`You reached ${s} points. Nicely flown.`, `${s} is your new record. Great run.`, `Your best score is now ${s}.`]));
   }
-}
-
-interface BuildInput {
-  account: PlayerAccount | null;
-  stats: CrazyBirdStats;
-  players: PublicPlayer[];
-  invites: GameInvite[];
-  now: number;
-}
-
-function formatCountdown(ms: number): string {
-  const totalHours = Math.max(1, Math.ceil(ms / 3600000));
-  const days = Math.floor(totalHours / 24);
-  const hours = totalHours % 24;
-  return days > 0 ? `${days}d ${hours}h` : `${hours}h`;
-}
-
-/** Builds TG-Bot's alerts from the player's local stats and live Firebase data. */
-export function buildNotices({ account, stats, players, invites, now }: BuildInput): BotNotice[] {
-  const notices: BotNotice[] = [];
-  const today = localDay(now);
-
-  /* 1 · Daily streak reminder */
-  const playedToday = readLastPlayedDay() === today;
-  if (playedToday) {
-    notices.push({
-      id: `streak-safe-${today}`,
-      category: 'streak',
-      icon: '🔥',
-      title: 'Streak secured for today',
-      body:
-        stats.streak > 0
-          ? `Your ${stats.streak}-day streak is safe. Come back tomorrow to keep climbing toward the 14-day reward!`
-          : 'Nice run! Come back tomorrow to start building your daily streak.',
-      ts: now,
-    });
-  } else if (stats.streak > 0) {
-    notices.push({
-      id: `streak-risk-${today}`,
-      category: 'streak',
-      icon: '⏰',
-      title: `Don't lose your ${stats.streak}-day streak!`,
-      body: 'You have not played Crazy Bird yet today. Jump in for one run to keep your streak alive.',
-      ts: now,
-    });
-  } else {
-    notices.push({
-      id: `streak-start-${today}`,
-      category: 'streak',
-      icon: '🎁',
-      title: 'Start a daily streak',
-      body: 'Play Crazy Bird every day to unlock the 14-day streak rewards.',
-      ts: now,
-    });
+  for (const days of [3, 7, 14]) {
+    if (old && old.streak < days && stats.streak >= days) add(`streak-${days}-${new Date().toDateString()}`, 'achievement', '🔥', `${days}-day streak`, `You have played ${days} days in a row.`);
   }
-
-  /* 2 · Leaderboard reset countdown + rival updates */
-  const d = new Date(now);
-  const daysToMonday = (8 - d.getUTCDay()) % 7 || 7;
-  const nextReset = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + daysToMonday);
-  notices.push({
-    id: `reset-${nextReset}`,
-    category: 'leaderboard',
-    icon: '🏆',
-    title: 'Weekly leaderboard reset',
-    body: `The weekly rival race resets Monday 00:00 UTC — in ${formatCountdown(nextReset - now)}. Post your best score before then!`,
-    ts: now - 1000,
-  });
-
-  if (!account) {
-    notices.push({
-      id: 'rival-no-account',
-      category: 'leaderboard',
-      icon: '👤',
-      title: 'Join the leaderboard',
-      body: 'Create your player account to get a #TG friend code, show up to rivals, and receive rival updates.',
-      ts: now - 2000,
-    });
-  } else {
-    const myKey = codeKey(account.friendCode);
-    const others = players.filter((p) => codeKey(p.friendCode) !== myKey);
-    if (others.length > 0) {
-      const ahead = others
-        .filter((p) => p.bestScore > stats.bestScore)
-        .sort((a, b) => a.bestScore - b.bestScore);
-      const rank = ahead.length + 1;
-      const total = others.length + 1;
-      const rival = ahead[0];
-      if (rival) {
-        notices.push({
-          id: `rival-${codeKey(rival.friendCode)}-${rival.bestScore}-${stats.bestScore}`,
-          category: 'leaderboard',
-          icon: rival.avatar,
-          title: `Rival alert: ${rival.username}`,
-          body: `${rival.username} (${rival.friendCode}) is ${rival.bestScore - stats.bestScore} pts ahead of you with a best of ${rival.bestScore}. You're ranked #${rank} of ${total}.`,
-          ts: now - 2000,
-        });
-      } else {
-        notices.push({
-          id: `rival-top-${stats.bestScore}-${total}`,
-          category: 'leaderboard',
-          icon: '👑',
-          title: "You're #1!",
-          body: `You lead all ${total} players with a best of ${stats.bestScore}. Defend your crown!`,
-          ts: now - 2000,
-        });
-      }
+  if (old?.rank && rank && rank !== old.rank) {
+    const up = rank < old.rank;
+    add(`rank-${old.rank}-${rank}-${stats.bestScore}`, 'leaderboard', up ? '📈' : '🏁', up ? 'You climbed the leaderboard' : 'Leaderboard update',
+      up ? pick(rank, [`You moved up to #${rank}.`, `You now hold position #${rank}.`]) : pick(rank, [`Someone passed you. You are now #${rank}.`, `Your position is now #${rank}. A better run can win it back.`]));
+  }
+  const followed = new Set(readFriends().map((f) => codeKey(f.friendCode)));
+  for (const p of others) {
+    const k = codeKey(p.friendCode);
+    if (!followed.has(k)) continue;
+    if (k in friends && p.bestScore > friends[k]) {
+      add(`friend-${k}-${p.bestScore}`, 'friends', p.avatar, `${p.username} set a new best`, pick(p.bestScore, [`${p.username} just reached ${p.bestScore} points.`, `Your friend ${p.username} raised their record to ${p.bestScore}.`]));
     }
+    friends[k] = p.bestScore;
   }
 
-  /* 3 · Crazy Highway: Traffic Limits multiplayer news + invites */
-  for (const inv of invites) {
-    notices.push({
-      id: `invite-${inv.id}`,
-      category: 'highway',
-      icon: '🏁',
-      title: `${inv.fromName} invited you to race`,
-      body: `${inv.fromAvatar} ${inv.fromName} ${inv.fromCode} wants a 1v1 in ${inv.game}. Room code: ${inv.room}. Multiplayer opens when the game launches.`,
-      ts: inv.createdAt,
-    });
-  }
-  notices.push({
-    id: 'news-highway-1',
-    category: 'highway',
-    icon: '🚗',
-    title: `${HIGHWAY_TITLE} — multiplayer news`,
-    body: '1v1 Live Multiplayer Room Codes, Nitro boosts and the Car Tuning Garage are in development. Add friends now so you can invite them at launch.',
-    ts: Date.UTC(2026, 11, 1),
-  });
-
-  return notices.sort((a, b) => b.ts - a.ts);
+  const next: Memory = { best: Math.max(stats.bestScore, old?.best ?? 0), streak: stats.streak, rank, friends, inbox: inbox.slice(0, 30) };
+  try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* ignore */ }
+  return next.inbox;
 }

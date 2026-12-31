@@ -5,11 +5,9 @@ import {
   copyText,
   fetchPlayers,
   findPlayers,
-  HIGHWAY_TITLE,
   isOnline,
   mergeFriendProfiles,
   readFriends,
-  sendInvite,
   timeAgo,
   writeFriends,
 } from '../lib/players';
@@ -39,7 +37,6 @@ export default function FriendsModal({ open, onClose, account, onNeedAccount }: 
   const [info, setInfo] = useState('');
   const [matches, setMatches] = useState<PublicPlayer[]>([]);
   const [copied, setCopied] = useState(false);
-  const [invitingKey, setInvitingKey] = useState('');
   const [offline, setOffline] = useState(false);
 
   const updateFriends = useCallback((next: Friend[]) => {
@@ -121,24 +118,6 @@ export default function FriendsModal({ open, onClose, account, onNeedAccount }: 
     updateFriends(friends.filter((f) => codeKey(f.friendCode) !== codeKey(friend.friendCode)));
   };
 
-  const invite = async (friend: Friend) => {
-    if (!account) return;
-    const key = codeKey(friend.friendCode);
-    setInvitingKey(key);
-    setError('');
-    setInfo('');
-    try {
-      const room = await sendInvite(account, friend.friendCode);
-      await copyText(`Join my ${HIGHWAY_TITLE} multiplayer room ${room} on CrazyTG Games! My code: ${account.friendCode}`);
-      setInfo(
-        `Invite sent to ${friend.username} — room ${room} (copied to your clipboard). They'll see it in their TG-Bot alerts.`,
-      );
-    } catch {
-      setError(`Could not send the invite to ${friend.username}. Try again.`);
-    } finally {
-      setInvitingKey('');
-    }
-  };
 
   const copyCode = async () => {
     if (!account) return;
@@ -293,14 +272,7 @@ export default function FriendsModal({ open, onClose, account, onNeedAccount }: 
                           Remove
                         </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void invite(f)}
-                        disabled={invitingKey === key}
-                        className="mt-2.5 w-full rounded-lg border border-orange-400/40 bg-orange-400/15 px-3 py-1.5 text-xs font-bold text-orange-200 hover:bg-orange-400/25 disabled:opacity-50 cursor-pointer"
-                      >
-                        {invitingKey === key ? 'Sending invite…' : `🏁 Invite to Multiplayer — ${HIGHWAY_TITLE}`}
-                      </button>
+                      
                     </li>
                   );
                 })}

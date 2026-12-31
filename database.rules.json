@@ -1,0 +1,37 @@
+{
+  "rules": {
+    "usernames": {
+      "$n": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.val() === auth.uid)",
+        ".validate": "newData.val() === auth.uid && $n.matches(/^[a-z0-9_]{3,20}$/) && newData.root().child('users/' + auth.uid + '/usernameLower').val() === $n"
+      }
+    },
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.hasChildren(['username','usernameLower','friendCode']) && newData.child('username').val().toLowerCase() === newData.child('usernameLower').val() && newData.root().child('usernames/' + newData.child('usernameLower').val()).val() === $uid && (!data.exists() || data.child('friendCode').val() === newData.child('friendCode').val())"
+      }
+    },
+    "googleLinks": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "players": {
+      ".read": true,
+      "$c": {
+        ".write": "auth != null && newData.exists() && (!data.child('uid').exists() || data.child('uid').val() === auth.uid)",
+        ".validate": "newData.child('uid').val() === auth.uid && newData.child('friendCode').val() === '#' + $c && root.child('users/' + auth.uid + '/friendCode').val() === '#' + $c && root.child('users/' + auth.uid + '/username').val() === newData.child('username').val()"
+      }
+    },
+    "comments": {
+      ".read": true,
+      "$id": {
+        ".write": "!data.exists()"
+      }
+    }
+  }
+}

@@ -14,9 +14,9 @@ type Filter = 'all' | BotCategory;
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
-  { key: 'streak', label: '🔥 Streak' },
-  { key: 'leaderboard', label: '🏆 Rivals' },
-  { key: 'highway', label: '🚗 Highway' },
+  { key: 'achievement', label: '🏅 Awards' },
+  { key: 'leaderboard', label: '🏆 Ranks' },
+  { key: 'friends', label: '👥 Friends' },
 ];
 
 export default function TGBotPanel({ open, onClose, notices, readIds, onMarkAllRead }: Props) {

@@ -73,6 +73,8 @@ export default function AccountModal({
     setError('');
     try {
       await onSave(clean, avatar, customAvatar || undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your profile.');
     } finally {
       setBusy(false);
     }

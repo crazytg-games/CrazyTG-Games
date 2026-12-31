@@ -35,9 +35,8 @@ import {
 } from './data/games';
 import {
   clearAccount,
-  createFriendCode,
   describeAuthError,
-  fetchInvites,
+  claimUsername,
   fetchPlayers,
   publishProfile,
   readAccount,
@@ -47,8 +46,8 @@ import {
   subscribeGoogleAuth,
   writeAccount,
 } from './lib/players';
-import type { GameInvite, GoogleUser, PlayerAccount, PublicPlayer } from './lib/players';
-import { buildNotices, readReadIds, writeReadIds } from './lib/tgbot';
+import type { GoogleUser, PlayerAccount, PublicPlayer } from './lib/players';
+import { updateBot, readReadIds, writeReadIds } from './lib/tgbot';
 
 const NAV_TITLES: Record<NavKey, string> = {
   home: 'All',
@@ -84,7 +83,7 @@ function GameCard({ game, onOpen }: { game: PortalGame; onOpen: (g: PortalGame) 
     >
       <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl bg-[#090e1c] border border-white/10 group-hover:border-cyan-300/70 shadow-[0_10px_28px_rgba(2,6,23,0.6)] transition-all duration-200 group-hover:-translate-y-1 group-hover:shadow-[0_14px_34px_rgba(34,211,238,0.22)]">
         <div className="w-full h-full transition-transform duration-300 group-hover:scale-105">
-          <GameThumb game={game} />
+          <GameCardArtwork id={game.id} />
         </div>
       </div>
       <div className="pt-2.5 px-0.5 space-y-1.5">
@@ -301,7 +300,6 @@ export default function App() {
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [botOpen, setBotOpen] = useState(false);
   const [players, setPlayers] = useState<PublicPlayer[]>([]);
-  const [invites, setInvites] = useState<GameInvite[]>([]);
   const [readIds, setReadIds] = useState<string[]>(() => readReadIds());
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -359,12 +357,15 @@ export default function App() {
     lastLinkedGoogleUid.current = user.uid;
     const requestId = ++profileRequest.current;
 
-    void resolveGoogleAccount(user, readAccount())
+    void resolveGoogleAccount(user)
       .then((next) => {
         if (requestId !== profileRequest.current) return;
-        // Persist the linked player profile and notify React immediately so
-        // the header reflects Google's display name and profile photo.
-        writeAccount(next);
+        if (next) writeAccount(next);
+        else {
+          clearAccount();
+          setAuthError('Choose a unique username to finish creating your profile.');
+          setAccountOpen(true);
+        }
         setAccount(next);
         setSyncState('idle');
       })
@@ -453,16 +454,6 @@ export default function App() {
       } catch {
         /* offline — keep last data */
       }
-      if (account) {
-        try {
-          const inv = await fetchInvites(account.friendCode);
-          if (!cancelled) setInvites(inv);
-        } catch {
-          /* offline — keep last data */
-        }
-      } else if (!cancelled) {
-        setInvites([]);
-      }
     };
     void load();
     const timer = window.setInterval(() => void load(), 60000);
@@ -473,10 +464,8 @@ export default function App() {
   }, [account]);
 
   const notices = useMemo(
-    () => buildNotices({ account, stats, players, invites, now: Date.now() }),
-    // readIds is included so the streak/reset text refreshes whenever the panel is used
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [account, stats, players, invites, readIds],
+    () => updateBot({ account, stats, players }),
+    [account, stats, players],
   );
   const unreadCount = notices.filter((n) => !readIds.includes(n.id)).length;
 
@@ -492,15 +481,11 @@ export default function App() {
   };
 
   const handleSaveAccount = async (username: string, avatar: string, customAvatar?: string) => {
-    try {
-      const next: PlayerAccount = account
-        ? { ...account, username, avatar, ...(customAvatar ? { customAvatar } : { customAvatar: undefined }) }
-        : { username, avatar, ...(customAvatar ? { customAvatar } : {}), friendCode: await createFriendCode() };
-      writeAccount(next);
-      setAccount(next); // the effect above publishes it to Firebase
-    } catch {
-      setSyncState('error');
-    }
+    if (!googleAuthUser) throw new Error('Sign in with Google to claim a username.');
+    const next = await claimUsername(googleAuthUser, username, avatar, customAvatar);
+    writeAccount(next);
+    setAccount(next);
+    setAuthError('');
   };
 
   const toggleNav = () => {
@@ -600,7 +585,7 @@ export default function App() {
   };
 
   const accountLabel = googleAuthUser?.displayName
-    ?? (account ? (account.googleName ?? account.username) : 'Sign Up');
+    ?? (account ? (account.username) : 'Sign Up');
   const accountPhotoURL = account?.customAvatar || googleAuthUser?.photoURL || account?.photoURL || '';
   const isGoogleSignedIn = Boolean(googleAuthUser || account?.googleUid);
 
@@ -833,7 +818,7 @@ export default function App() {
                 game={selectedGame}
                 stats={stats}
                 feedbackSignal={feedbackSignal}
-                defaultName={account?.googleName ?? account?.username}
+                defaultName={account?.username}
                 onBack={backToGames}
                 onSuggest={() => {
                   handleSuggest();

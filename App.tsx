@@ -36,7 +36,6 @@ import {
 import {
   clearAccount,
   createFriendCode,
-  claimUniqueUsername,
   describeAuthError,
   fetchInvites,
   fetchPlayers,
@@ -72,71 +71,6 @@ function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
       <path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z" />
       <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.9 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z" />
     </svg>
-  );
-}
-
-/** Bold stylized "CRAZY LIMIT" logo badge drawn over the cover art. */
-function CrazyLimitBadge({ large = false }: { large?: boolean }) {
-  return (
-    <div className="absolute inset-x-0 top-0 flex justify-center pt-2.5 sm:pt-3 pointer-events-none">
-      <div
-        className={`-skew-x-12 rounded-md border-2 border-white/85 bg-gradient-to-r from-red-600 via-red-500 to-orange-500 shadow-[0_6px_20px_rgba(239,68,68,0.55)] ${
-          large ? 'px-6 py-2' : 'px-3 py-1'
-        }`}
-      >
-        <span
-          className={`block skew-x-12 font-display font-black italic uppercase leading-none tracking-wider text-white ${
-            large ? 'text-3xl sm:text-5xl' : 'text-base sm:text-lg'
-          }`}
-          style={{ textShadow: '0 2px 0 rgba(0,0,0,0.45)' }}
-        >
-          Crazy Limit
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** Crisp fallback used when the cover image file is missing. */
-function CoverFallback({ accent }: { accent: string }) {
-  return (
-    <div
-      className="w-full h-full relative"
-      style={{ background: `linear-gradient(180deg, #0b1020 0%, #1a1030 55%, ${accent}55 100%)` }}
-      aria-hidden="true"
-    >
-      <div className="absolute inset-x-[18%] top-[30%] bottom-0 flex justify-between">
-        {[0, 1, 2, 3, 4].map((i) => (
-          <span key={i} className="w-0.5 h-full bg-white/20" />
-        ))}
-      </div>
-      <div
-        className="absolute left-1/2 bottom-[-18%] -translate-x-1/2 w-[46%] aspect-square rounded-full border-[10px] border-slate-900/90"
-        style={{ boxShadow: `0 0 30px ${accent}66` }}
-      />
-    </div>
-  );
-}
-
-function GameThumb({ game, large = false }: { game: PortalGame; large?: boolean }) {
-  const [coverFailed, setCoverFailed] = useState(false);
-  if (!game.cover) return <GameCardArtwork id={game.id} />;
-  return (
-    <div className="relative w-full h-full overflow-hidden bg-[#0b1020]">
-      {coverFailed ? (
-        <CoverFallback accent={game.accentColor} />
-      ) : (
-        <img
-          src={game.cover}
-          alt={game.title}
-          loading="lazy"
-          onError={() => setCoverFailed(true)}
-          className="w-full h-full object-cover object-[50%_60%]"
-        />
-      )}
-      <div className="absolute inset-0 bg-gradient-to-t from-[#090d1a]/55 via-transparent to-[#090d1a]/25 pointer-events-none" />
-      <CrazyLimitBadge large={large} />
-    </div>
   );
 }
 
@@ -261,49 +195,24 @@ function GamePage({ game, stats, feedbackSignal, defaultName, onBack, onSuggest 
         ref={playerRef}
         className="relative w-full aspect-video min-h-[300px] max-h-[80vh] overflow-hidden rounded-2xl bg-[#0f172a] border border-cyan-400/30 shadow-[0_24px_64px_rgba(2,6,23,0.75)]"
       >
-        {game.playable ? (
-          <>
-            <iframe
-              ref={iframeRef}
-              {...(embeddedHtml ? { srcDoc: embeddedHtml } : { src: '/assets/aistudio/CrazyBird_545ef048.html' })}
-              title={`${game.title} — Playable Game`}
-              onLoad={() => iframeRef.current?.focus()}
-              className="w-full h-full border-0 block"
-              allow="autoplay; fullscreen"
-              allowFullScreen
-            />
-            <button
-              type="button"
-              onClick={() => void toggleFullscreen()}
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
-              className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090d1a]/80 hover:bg-[#090d1a] text-cyan-200 text-xs font-bold border border-cyan-400/35 backdrop-blur-sm cursor-pointer"
-            >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-              <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
-            </button>
-          </>
-        ) : (
-          <div className="absolute inset-0">
-            <GameThumb game={game} large />
-            <div className="absolute inset-0 bg-[#060912]/55" />
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
-              <span className="px-4 py-1.5 rounded-full bg-orange-500 text-slate-950 text-xs sm:text-sm font-black tracking-widest">
-                COMING SOON
-              </span>
-              <p className="max-w-md text-sm sm:text-base text-slate-200 font-medium">
-                {game.title} is still in development. Tell us which cars and tracks you want to see!
-              </p>
-              <button
-                type="button"
-                onClick={onSuggest}
-                className="px-5 py-2.5 rounded-xl text-slate-950 font-display font-black text-sm cursor-pointer hover:brightness-110 transition"
-                style={{ backgroundColor: game.accentColor }}
-              >
-                Suggest Cars or Tracks
-              </button>
-            </div>
-          </div>
-        )}
+        <iframe
+          ref={iframeRef}
+          {...(embeddedHtml ? { srcDoc: embeddedHtml } : { src: '/assets/aistudio/CrazyBird_545ef048.html' })}
+          title={`${game.title} — Playable Game`}
+          onLoad={() => iframeRef.current?.focus()}
+          className="w-full h-full border-0 block"
+          allow="autoplay; fullscreen"
+          allowFullScreen
+        />
+        <button
+          type="button"
+          onClick={() => void toggleFullscreen()}
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+          className="absolute top-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090d1a]/80 hover:bg-[#090d1a] text-cyan-200 text-xs font-bold border border-cyan-400/35 backdrop-blur-sm cursor-pointer"
+        >
+          {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+          <span className="hidden sm:inline">{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+        </button>
       </div>
 
       {/* Below the game: title, tags, controls & description */}
@@ -319,9 +228,6 @@ function GamePage({ game, stats, feedbackSignal, defaultName, onBack, onSuggest 
                 {tag}
               </span>
             ))}
-            {game.comingSoon && (
-              <span className="px-2.5 py-1 rounded-lg bg-orange-500 text-xs font-black text-slate-950">COMING SOON</span>
-            )}
           </div>
           {game.id === 'crazy-bird' && (
             <div className="flex items-center gap-4 text-sm text-slate-300 tabular-nums">
@@ -590,11 +496,6 @@ export default function App() {
       const next: PlayerAccount = account
         ? { ...account, username, avatar, ...(customAvatar ? { customAvatar } : { customAvatar: undefined }) }
         : { username, avatar, ...(customAvatar ? { customAvatar } : {}), friendCode: await createFriendCode() };
-      const available = await claimUniqueUsername(username, next.friendCode);
-      if (!available) {
-        setAuthError('That username is already taken. Please choose a different name.');
-        return;
-      }
       writeAccount(next);
       setAccount(next); // the effect above publishes it to Firebase
     } catch {

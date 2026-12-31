@@ -458,27 +458,6 @@ function parsePlayer(key: string, v: unknown): PublicPlayer | null {
   };
 }
 
-/** Atomically reserve a case-insensitive public username in Firebase. */
-export async function claimUniqueUsername(username: string, friendCode: string): Promise<boolean> {
-  const clean = username.trim().toLowerCase();
-  const key = encodeURIComponent(clean);
-  const url = `${DB_URL}/usernames/${key}.json`;
-  const check = await fetch(url, { cache: 'no-store' });
-  if (!check.ok) throw new Error(`Username check failed (HTTP ${check.status})`);
-  const owner: unknown = await check.json();
-  if (owner && typeof owner === 'object' && 'friendCode' in owner) {
-    return (owner as { friendCode?: string }).friendCode === friendCode;
-  }
-  const res = await fetch(url, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'if-match': 'null' },
-    body: JSON.stringify({ username: username.trim(), friendCode, createdAt: Date.now() }),
-  });
-  if (res.status === 412) return false;
-  if (!res.ok) throw new Error(`Username reservation failed (HTTP ${res.status})`);
-  return true;
-}
-
 /** PUT the player's public profile to `players/{friendCode}.json`. Throws on failure. */
 export async function publishProfile(account: PlayerAccount, stats: CrazyBirdStats): Promise<void> {
   const profile: PublicPlayer = {

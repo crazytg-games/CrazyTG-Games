@@ -196,7 +196,7 @@ function GamePage({ game, stats, feedbackSignal, defaultName, onBack, onSuggest 
       >
         <iframe
           ref={iframeRef}
-          {...(embeddedHtml ? { srcDoc: embeddedHtml } : { src: '/assets/aistudio/CrazyBird_545ef048.html' })}
+          {...(game.id === 'crazy-slide' ? { src: '/games/crazy-slide.html' } : embeddedHtml ? { srcDoc: embeddedHtml } : { src: '/assets/aistudio/CrazyBird_545ef048.html' })}
           title={`${game.title} — Playable Game`}
           onLoad={() => iframeRef.current?.focus()}
           className="w-full h-full border-0 block"

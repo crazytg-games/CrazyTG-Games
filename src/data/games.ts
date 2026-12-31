@@ -55,6 +55,23 @@ export const PORTAL_GAMES: PortalGame[] = [
     featured: true,
     accentColor: '#22d3ee',
   },
+  {
+    id: 'crazy-slide',
+    title: 'Crazy Slide',
+    tagline: 'Race 5 rivals down water slides, jump and glide to lower tracks.',
+    description: 'Race down stacked water slides against 5 rivals. Jump from the ramps, hold Space to glide, and land on the slides below. Collect coins, unlock colours and beat your best times across 3 levels.',
+    controls: [
+      { keys: 'WASD / Arrows', action: 'Steer, dive and brake' },
+      { keys: 'Space', action: 'Jump, hold to glide' },
+      { keys: 'P', action: 'Pause' },
+    ],
+    categories: ['Arcade'],
+    tags: ['Arcade', '3D Racing'],
+    playable: true,
+    isNew: true,
+    featured: true,
+    accentColor: '#38bdf8',
+  },
 
 ];
 

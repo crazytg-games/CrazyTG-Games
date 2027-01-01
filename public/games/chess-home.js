@@ -65,10 +65,37 @@ function online(){leave();if(!uid)return fail(new Error('Sign in with Google on 
  screen(el('h2','','Online Multiplayer'),btn('⚡ Quick Match',()=>quick().catch(fail),'c gold'),btn('🔒 Create Private Room',()=>create().catch(fail)),input,
   btn('Join with code',()=>join(input.value.trim().toUpperCase()).catch(fail)),...(saved?[btn(`↩ Reconnect to ${saved}`,()=>join(saved).catch(fail))]:[]),back())}
 async function create(){const at=visit,code=newCode();await api('chess/rooms/'+code,'PUT',{w:uid,wn:myName(),wr:me.rating,log:'',turn:uid});if(at===visit)enter(code,'w');return code}
-async function join(code){const at=visit;if(!/^[A-Z2-9]{6}$/.test(code))throw new Error('Room codes have 6 characters.');
- let r=await api('chess/rooms/'+code);if(!r)throw new Error('No room with that code.');
- if(r.w!==uid&&r.b!==uid){if(r.b)throw new Error('That room is full.');await api('chess/rooms/'+code,'PATCH',{b:uid,bn:myName(),br:me.rating})}
- if(at===visit)enter(code,r.w===uid?'w':'b')}
+async function join(code){
+ const at=visit,base='chess/rooms/'+code;
+ if(!/^[A-Z2-9]{6}$/.test(code))throw new Error('Room codes have 6 characters.');
+ let r=await api(base);
+ if(!r||!r.w)throw new Error('No room with that code.');
+ let colour;
+ if(r.w===uid){colour='w'}
+ else if(r.b===uid){colour='b'}
+ else {
+  if(r.b)throw new Error('That room is full.');
+  // Claim the Black seat at its own path. The database rules intentionally
+  // permit a one-time write to /b, not a PATCH to the whole room object.
+  try{await api(base+'/b','PUT',uid)}
+  catch(claimError){
+   const latest=await api(base).catch(()=>null);
+   if(latest?.b===uid)r=latest;
+   else if(latest?.b)throw new Error('That room was just joined by another player. Please ask for a new room code.');
+   else throw claimError;
+  }
+  // The Firebase rules allow these profile fields only after this account
+  // successfully owns the /b seat, so write them separately as well.
+  r=await api(base);
+  if(r?.b!==uid)throw new Error('Could not claim the Black seat. Please try joining again.');
+  if(!r.bn)await api(base+'/bn','PUT',myName());
+  if(r.br===undefined||r.br===null)await api(base+'/br','PUT',me.rating);
+  r=await api(base);
+  if(r?.b!==uid)throw new Error('The room membership could not be verified. Please reconnect.');
+  colour='b';
+ }
+ if(at===visit)enter(code,colour);
+}
 async function quick(tries=0){leave();const at=visit;screen(el('h2','','Finding an opponent…'),back());
  const q=await api('chess/queue');if(at!==visit)return;
  if(q&&q.uid!==uid&&Date.now()-q.t<30000){try{await join(q.code);api('chess/queue','DELETE').catch(()=>{});return}catch(e){}}

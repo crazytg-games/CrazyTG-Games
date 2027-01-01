@@ -51,38 +51,10 @@ function rush(){const id=++run;let score=0,miss=0,end=Date.now()+180000,used=new
  const next=()=>{if(miss>=3)return over_();const n=score<5?1:score<10?2:3;let pool=PUZZLES[n].map((_,i)=>i).filter(i=>!used.has(n+'-'+i));if(!pool.length){used=new Set();pool=PUZZLES[n].map((_,i)=>i)}const i=pool[R(pool.length)];used.add(n+'-'+i);
   puzzle(n,i,head,ok=>{if(ok){score++;solvedOne(n,i)}else miss++;next()})};
  clock=setInterval(()=>{const h=$('rh');if(!h){clearInterval(clock);return}tickText(h);if(Date.now()>=end)over_()},500);next()}
-// Hidden Queen: one pawn on a real board secretly moves like a queen.
-const CASES=[{name:'Easy',probes:8,guesses:3,cost:10,mult:1,onlyWhite:true},{name:'Medium',probes:6,guesses:2,cost:25,mult:2},{name:'Hard',probes:5,guesses:1,cost:50,mult:3}];
-function queenReach(b,from){const out=new Set();for(const dx of[-1,0,1])for(const dy of[-1,0,1]){if(!dx&&!dy)continue;let x=from%8+dx,y=(from>>3)+dy;while(x>=0&&x<8&&y>=0&&y<8){out.add(y*8+x);if(b[y*8+x])break;x+=dx;y+=dy}}return out}
-function mystery(rules){for(;;){let s=Chess.load();for(let i=16+R(14);i>0;i--){const all=Chess.legal(s),quiet=all.filter(m=>m.piece.toLowerCase()!=='k'),moves=quiet.length?quiet:all;if(!moves.length)break;s=Chess.make(s,moves[R(moves.length)])}
-  const count=p=>s.b.filter(x=>x===p).length;if(count('P')<5||count('p')<5)continue;
-  const pawns=s.b.map((p,i)=>i).filter(i=>s.b[i]==='P'||(!rules.onlyWhite&&s.b[i]==='p')),secret=pawns[R(pawns.length)],mine=[...queenReach(s.b,secret)].join();
-  // the queen needs room to leave clues, and no other suspect may leave exactly the same ones
-  if(queenReach(s.b,secret).size<7||pawns.some(i=>i!==secret&&[...queenReach(s.b,i)].join()===mine))continue;
-  return{s,pawns,secret}}}
-let mys;
-function hidden(level){run++;clearInterval(clock);const rules=CASES[level],{s,pawns,secret}=mys=mystery(rules),reach=queenReach(s.b,secret),probed=new Map(),cleared=new Set();
- let probes=rules.probes,guesses=rules.guesses,hints=0,accuse=false,done=false,msg='Tap a square to ask: can the secret queen reach it?';
- function tap(i){if(done)return;
-  if(accuse){if(!pawns.includes(i)){msg=rules.onlyWhite?'Accuse a white pawn.':'Only a pawn can be the suspect.';return show()}if(cleared.has(i))return;
-   if(i===secret){done=true;const score=Math.max(10,(probes*10+guesses*20+30)*rules.mult-hints*rules.cost);me.hidden=Math.max(me.hidden,score);reward(Math.min(40,10*rules.mult),5*rules.mult);save();msg=`🎉 Solved! Score ${score}. The dots show where this "pawn" can really go.`}
-   else{cleared.add(i);guesses--;msg='That is an ordinary pawn.';if(!guesses){done=true;msg='Case closed. The ringed pawn was the queen.'}}}
-  else{if(probed.has(i)||!probes)return;probes--;probed.set(i,reach.has(i));msg=reach.has(i)?`Yes, the secret queen can reach ${Chess.name(i)}.`:`No, it cannot reach ${Chess.name(i)}.`;if(!probes){accuse=true;msg+=' No questions left: name the pawn.'}}
-  show()}
- function hint(){if(done||hints>=2)return;hints++;
-  if(hints===1)msg=`Hint: the secret queen is on the ${secret%8<4?'queenside (files a–d)':'kingside (files e–h)'}.`;
-  else{const others=pawns.filter(i=>i!==secret&&!cleared.has(i)).sort(()=>Math.random()-.5).slice(0,3);others.forEach(i=>cleared.add(i));msg=`Hint: ${others.map(Chess.name).join(', ')} are ordinary pawns.`}show()}
- function show(){const g=box('mini');for(let i=0;i<64;i++){const p=s.b[i],mark=probed.has(i)?(probed.get(i)?' yes':' no'):'';
-   const b=btn('',()=>tap(i),'sq'+(((i>>3)+i%8)%2?' d':'')+mark+(cleared.has(i)?' out':'')+(done&&i===secret?' sel':'')+(done&&reach.has(i)?' move':'')+(p?' '+Chess.colour(p):''));
-   // the secret pawn is drawn exactly like every other pawn
-   b.textContent=p?G[p.toLowerCase()]+'\uFE0E':'';b.dataset.sq=Chess.name(i);g.append(b)}
-  screen(el('h2','',`Hidden Queen · ${rules.name}`),el('p','',msg),el('p','',`Questions ${probes} · Accusations ${guesses}`),g,
-   btn(accuse?'🎯 Accusing: tap a pawn':'🔍 Asking: tap a square',()=>{if(probes)accuse=!accuse;show()},'c gold'),btn(`💡 Hint (−${rules.cost})`,hint),btn('New case',()=>hidden(level)),btn('← Mini-Games',games))}
- show()}
 /* ── screens ── */
 const panel=(title,...k)=>{run++;clearInterval(clock);screen(el('h2','',title),...k,back())};
-function games(){panel('Mini-Games',box('cards',...CASES.map((c,i)=>card('🕵️','Hidden Queen',`${c.name} · ${c.probes} questions`,()=>hidden(i))),card('⚡','Puzzle Rush',`180s · best ${me.rush}`,rush),...[1,2,3].map(n=>card('♚',`Mate in ${n}`,`${solved(n)}/${PUZZLES[n].length} solved`,()=>challenge(n)))))}
-function career(){panel('Career',el('p','',`Level ${level()} · ${me.xp} XP · 🪙 ${coins()}`),...[`Rating ${me.rating} · Online rating ${me.onRating}`,`Wins ${me.w} · Losses ${me.l} · Draws ${me.d}`,`AI wins ${me.aiW} · Online wins ${me.onW} of ${me.onG}`,`Win streak ${me.streak} · Best ${me.bestStreak}`,`Puzzles solved ${solved()} · Rush best ${me.rush} · Hidden Queen best ${me.hidden}`].map(t=>el('p','',t)),btn('Match History',history_))}
+function games(){panel('Mini-Games',box('cards',card('🕵️','Hidden Queen','Two players · local or online',()=>location.href='hidden-queen.html'),card('⚡','Puzzle Rush',`180s · best ${me.rush}`,rush),...[1,2,3].map(n=>card('♚',`Mate in ${n}`,`${solved(n)}/${PUZZLES[n].length} solved`,()=>challenge(n)))))}
+function career(){panel('Career',el('p','',`Level ${level()} · ${me.xp} XP · 🪙 ${coins()}`),...[`Rating ${me.rating} · Online rating ${me.onRating}`,`Wins ${me.w} · Losses ${me.l} · Draws ${me.d}`,`AI wins ${me.aiW} · Online wins ${me.onW} of ${me.onG}`,`Win streak ${me.streak} · Best ${me.bestStreak}`,`Puzzles solved ${solved()} · Rush best ${me.rush}`].map(t=>el('p','',t)),btn('Match History',history_))}
 function rewards(){const t=today(),d=daily();progress('win',0);
  const shop=(kind,id,label,price,active,apply)=>{const key=kind+id,has=!price||me.owned.includes(key);return btn(`${active?'✓ ':has?'':'🔒 '}${label}${has?'':' · '+price+'🪙'}`,()=>{if(!has){if(coins()<price)return;me.spent+=price;me.owned.push(key)}apply();save();skin();rewards()})};
  panel('Rewards',el('p','',`🪙 ${coins()} · Daily challenge: ${d[0]} (+80 XP, +40🪙) ${me.claimed.includes('d-'+t)?'✅':''}`),

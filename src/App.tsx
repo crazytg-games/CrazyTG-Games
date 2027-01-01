@@ -151,11 +151,12 @@ interface GamePageProps {
   stats: CrazyBirdStats;
   feedbackSignal: number;
   defaultName?: string;
+  playerKey: string;
   onBack: () => void;
   onSuggest: () => void;
 }
 
-function GamePage({ game, stats, feedbackSignal, defaultName, onBack, onSuggest }: GamePageProps) {
+function GamePage({ game, stats, feedbackSignal, defaultName, playerKey, onBack, onSuggest }: GamePageProps) {
   const playerRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -170,6 +171,11 @@ function GamePage({ game, stats, feedbackSignal, defaultName, onBack, onSuggest 
   }, []);
 
   const toggleFullscreen = async () => {
+    // iPhone Safari cannot fullscreen a div, so fill the window instead.
+    if (!playerRef.current?.requestFullscreen) {
+      setIsFullscreen((v) => !v);
+      return;
+    }
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await playerRef.current?.requestFullscreen();
@@ -195,9 +201,12 @@ function GamePage({ game, stats, feedbackSignal, defaultName, onBack, onSuggest 
       {/* Top: full-width game player */}
       <div
         ref={playerRef}
-        className="relative w-full aspect-video min-h-[300px] max-h-[80vh] overflow-hidden rounded-2xl bg-[#0f172a] border border-cyan-400/30 shadow-[0_24px_64px_rgba(2,6,23,0.75)]"
+        style={isFullscreen && !document.fullscreenElement ? { position: 'fixed', inset: 0, zIndex: 60, height: '100dvh', maxHeight: 'none' } : undefined}
+        className="relative w-full h-[78svh] sm:h-auto sm:aspect-video sm:min-h-[300px] sm:max-h-[80vh] overflow-hidden rounded-2xl bg-[#0f172a] border border-cyan-400/30 shadow-[0_24px_64px_rgba(2,6,23,0.75)]"
       >
         <iframe
+          // Games read the player once at load, so reload them when the account changes.
+          key={playerKey}
           ref={iframeRef}
           {...(game.id === 'crazy-chess' ? { src: '/games/crazy-chess.html' } : game.id === 'crazy-slide' ? { src: '/games/crazy-slide.html' } : embeddedHtml ? { srcDoc: embeddedHtml } : { src: '/assets/aistudio/CrazyBird_545ef048.html' })}
           title={`${game.title} — Playable Game`}
@@ -366,6 +375,12 @@ export default function App() {
     }
 
     if (lastLinkedGoogleUid.current === user.uid) return;
+    // A different Google user: drop the previous player's profile straight away.
+    const cached = readAccount();
+    if (cached?.googleUid && cached.googleUid !== user.uid) {
+      clearAccount();
+      setAccount(null);
+    }
     lastLinkedGoogleUid.current = user.uid;
     const requestId = ++profileRequest.current;
 
@@ -495,6 +510,8 @@ export default function App() {
   const handleSaveAccount = async (username: string, avatar: string, customAvatar?: string) => {
     if (!googleAuthUser) throw new Error('Sign in with Google to claim a username.');
     const next = await claimUsername(googleAuthUser, username, avatar, customAvatar);
+    // Signed out or switched accounts while saving: do not restore the old profile.
+    if (lastLinkedGoogleUid.current !== googleAuthUser.uid) return;
     writeAccount(next);
     setAccount(next);
     setAuthError('');
@@ -643,7 +660,7 @@ export default function App() {
               className="flex items-center gap-3 whitespace-nowrap shrink-0 group focus-visible:outline-2 focus-visible:outline-cyan-400 rounded-lg"
             >
               <img src="/tg-logo.png" alt="CrazyTG Games" className="w-9 h-9 rounded-xl object-cover" />
-              <span className="font-display text-xl font-extrabold tracking-tight text-white">
+              <span className="hidden min-[440px]:inline font-display text-xl font-extrabold tracking-tight text-white">
                 CrazyTG <span className="text-cyan-400">Games</span>
               </span>
             </a>
@@ -678,7 +695,7 @@ export default function App() {
               if (selectedGame) showHome();
               scrollToCatalog();
             }}
-            className="hidden sm:block relative flex-1 max-w-xs md:max-w-sm"
+            className="hidden sm:block relative flex-1 min-w-0 max-w-xs md:max-w-sm"
           >
             <Search
               className="w-4 h-4 text-cyan-400/80 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -863,6 +880,7 @@ export default function App() {
                 stats={stats}
                 feedbackSignal={feedbackSignal}
                 defaultName={account?.username}
+                playerKey={account?.googleUid ?? 'guest'}
                 onBack={backToGames}
                 onSuggest={() => {
                   handleSuggest();

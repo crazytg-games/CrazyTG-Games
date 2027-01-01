@@ -1,0 +1,115 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Hidden Queen</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0f1f;color:#e8eefc;font:16px system-ui;text-align:center;padding:8px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+h2{margin:6px;color:#67e8f9}p{margin:6px}
+button,input{min-height:44px;margin:4px;padding:8px 14px;border-radius:10px;border:1px solid #22d3ee66;background:#141c36;color:#fff;font-size:16px}
+#board{--s:min(calc(100vw - 16px),max(280px,calc(100dvh - 190px)),640px);width:var(--s);height:var(--s);margin:auto;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border:2px solid #22d3ee}
+#board button{position:relative;min-height:0;min-width:0;margin:0;padding:0;border:0;border-radius:0;background:#c9d6ef;font:calc(var(--s)/10.5)/1 "Segoe UI Symbol","DejaVu Sans",serif}
+#board .d{background:#4d68a8}#board .w{color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}#board .b{color:#111827;text-shadow:0 0 2px #fff}
+#board .sel{box-shadow:inset 0 0 0 4px #22d3ee}#board .mv{box-shadow:inset 0 0 0 4px #10b981}#board .last{background:#facc15aa}
+.hq:after{content:'♛';position:absolute;right:1px;top:1px;font-size:.4em;color:#f59e0b;text-shadow:0 0 2px #000}
+</style><div id=app></div>
+<script src=chess-engine.js></script>
+<script>
+const C=Chess,DB='https://crazytg-games-default-rtdb.asia-southeast1.firebasedatabase.app',GL={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'},side=c=>c==='w'?'White':'Black',foe=c=>c==='w'?'b':'w';
+let acc={};try{acc=JSON.parse(localStorage.crazytgAccountV1)||{}}catch(e){}
+const uid=acc.googleUid||'',myName=()=>acc.username||'Guest';
+let g,sec,sel=null,last=null,mode='local',net=null,visit=0,timer,msg='';
+const el=(t,text,f)=>{const e=document.createElement(t);if(text!=null)e.textContent=text;if(f)e.onclick=f;return e},btn=(t,f)=>el('button',t,f);
+const show=(...k)=>document.getElementById('app').replaceChildren(...k.filter(Boolean));
+/* ── rules. A hidden queen looks like a pawn; moves are "e2e4", "e7e8q", or "d1d7*" (hidden queen revealed). ── */
+function queenTo(b,from){const out=[];for(const dx of[-1,0,1])for(const dy of[-1,0,1]){if(!dx&&!dy)continue;let x=from%8+dx,y=(from>>3)+dy;while(x>=0&&x<8&&y>=0&&y<8){const q=y*8+x;if(C.colour(b[q])===C.colour(b[from]))break;out.push(q);if(b[q])break;x+=dx;y+=dy}}return out}
+const lastRank=(to,t)=>(to>>3)===(t==='w'?0:7),isKing=p=>p&&p.toLowerCase()==='k';
+const fresh=()=>({s:C.load(),used:{w:null,b:null},win:null,keys:[],n:0});
+function next(s,m){const n=C.make(s,m);if(m.star)n.b[m.to]=s.t==='w'?'Q':'q';return n}
+const safe=(s,m)=>isKing(m.cap)||!C.inCheck(next(s,m),s.t);
+// hq is the square of the mover's own hidden queen, only known on its owner's device.
+function moves(g,hq){const s=g.s,list=C.pseudo(s);
+ if(hq!=null&&s.b[hq]&&C.colour(s.b[hq])===s.t){for(const to of queenTo(s.b,hq))if(!list.some(m=>m.from===hq&&m.to===to))list.push({from:hq,to,piece:s.b[hq],cap:s.b[to],queen:true})}
+ const out=[];for(const m of list){if(m.from===hq){if(m.promo&&m.promo!=='q')continue;delete m.promo;m.star=!!(m.cap||lastRank(m.to,s.t))}if(safe(s,m))out.push(m)}return out}
+const uci=m=>C.name(m.from)+C.name(m.to)+(m.promo||'')+(m.star?'*':'');
+// Replays a move using public information only. Returns false if it is not allowed.
+function apply(g,u){const x=/^([a-h][1-8])([a-h][1-8])([qrbn]?)(\*?)$/.exec(u);if(!x||g.win)return false;
+ const s=g.s,t=s.t,from=C.index(x[1]),to=C.index(x[2]),star=!!x[4],piece=s.b[from];if(C.colour(piece)!==t)return false;
+ const pawn=piece.toLowerCase()==='p',pub=C.pseudo(s).find(m=>m.from===from&&m.to===to&&(star||(m.promo||'')===x[3]));
+ const odd=!pub&&pawn&&queenTo(s.b,from).includes(to),m=pub?{...pub}:odd?{from,to,piece,cap:s.b[to]}:null;if(!m)return false;
+ if((odd||star)&&(!pawn||(g.used[t]!==null&&g.used[t]!==from)))return false;
+ if(odd&&!star&&(m.cap||lastRank(to,t)))return false;
+ if(star){if(!(m.cap||lastRank(to,t))||x[3])return false;delete m.promo;m.star=true}
+ if(!safe(s,m))return false;
+ const o=foe(t),taken=m.ep?to+(t==='w'?8:-8):to;if(m.cap&&g.used[o]===taken)g.used[o]=-1;
+ if(odd||g.used[t]===from)g.used[t]=to;if(star)g.used[t]=-1;
+ if(isKing(m.cap))g.win=t;
+ g.s=next(s,m);g.keys.push(C.key({...g.s,ep:-1}));g.n++;return m}
+function track(sec,m,t){if(sec[t]===m.from)sec[t]=m.star?null:m.to;const o=foe(t),taken=m.ep?m.to+(t==='w'?8:-8):m.to;if(m.cap&&sec[o]===taken)sec[o]=null}
+// Only call when the side to move's hidden queen is known.
+function status(g,hq){if(g.win)return{winner:g.win,why:'King captured'};const t=g.s.t;
+ if(!moves(g,hq).length)return C.inCheck(g.s)?{winner:foe(t),why:'Checkmate'}:{why:'Stalemate'};
+ if(g.s.half>=100)return{why:'Fifty-move rule'};if(g.keys.filter(k=>k===g.keys.at(-1)).length>=3)return{why:'Repetition'};return null}
+/* ── screens ── */
+function menu(){visit++;clearTimeout(timer);net=null;mode='local';const back=btn('← Crazy Chess',()=>location.href='crazy-chess.html');
+ show(el('h2','🕵️ Hidden Queen'),el('p','Each player secretly picks one pawn. It moves like a queen from the first move, looks like a pawn, and is revealed when it captures.'),
+  el('p','Its check is never announced: leave your king open to it and it can capture the king.'),btn('👥 Two players, one phone',local),btn('🌐 Online',online),el('br'),back)}
+function board(tap,o={}){const d=el('div');d.id='board';const flip=o.view==='b';
+ for(let i=0;i<64;i++){const s=flip?63-i:i,p=g.s.b[s],b=btn('',()=>tap(s));b.dataset.sq=C.name(s);b.textContent=p?GL[p.toLowerCase()]+'\uFE0E':'';
+  b.className=[((s>>3)+s%8)%2?'d':'',p?C.colour(p):'',last&&(s===last.from||s===last.to)?'last':'',s===sel?'sel':'',o.targets?.includes(s)?'mv':'',o.mark===s?'hq':''].join(' ');d.append(b)}return d}
+function choose(colour,done){let pick=null;const draw=()=>{sel=pick;show(el('h2',`${side(colour)}: pick your hidden queen`),el('p','Tap one of your pawns. Do not let your opponent see.'),
+ board(s=>{if(g.s.b[s]===(colour==='w'?'P':'p')){pick=s;draw()}},{view:colour}),pick!=null&&btn(`✓ Confirm ${C.name(pick)}`,()=>{sel=null;done(pick)}),btn('Cancel',menu))};draw()}
+const cover=(text,go)=>show(el('h2',text),btn('Ready',go));
+function local(){visit++;net=null;mode='local';g=fresh();sec={w:null,b:null};last=sel=over=promo=null;msg='';
+ cover('White picks first. Black, look away.',()=>choose('w',w=>{sec.w=w;cover('Pass the phone to Black.',()=>choose('b',b=>{sec.b=b;cover('Pass the phone to White.',play)}))}))}
+let over=null,promo=null;
+function play(){const t=g.s.t,view=mode==='local'?t:net.me,mine=!over&&(mode==='local'||(t===net.me&&net.ready&&!net.sending));
+ const list=mine&&sel!=null?moves(g,sec[t]).filter(m=>m.from===sel):[];
+ const head=over?(over.winner?`${side(over.winner)} wins · ${over.why}`:`Draw · ${over.why}`):`${side(t)} to move${C.inCheck(g.s)?' · Check!':''}`;
+ const tap=s=>{if(!mine)return;const ms=list.filter(m=>m.to===s);if(ms.length>1){promo=ms;return play()}if(ms.length)return make(ms[0]);sel=C.colour(g.s.b[s])===t&&sel!==s?s:null;promo=null;play()};
+ const extra=[];
+ if(promo)extra.push(el('p','Promote to'),...promo.map(m=>btn(GL[m.promo],()=>make(m))));
+ if(net){const r=net.room;if(!over){extra.push(btn('⚑ Resign',()=>confirm('Resign this game?')&&send({end:foe(net.me)})));
+   if(r.offer&&r.offer!==uid)extra.push(btn('Accept draw',()=>send({end:'d'})),btn('Decline',()=>send({offer:null})));else extra.push(btn(r.offer?'Draw offered…':'½ Offer draw',()=>send({offer:uid})))}
+  else extra.push(r.next&&r.next!==net.code?btn('Join rematch',()=>join(r.next).catch(fail)):btn('Rematch',()=>rematch().catch(fail)))}
+ else{if(!over)extra.push(btn('½ Agree draw',()=>{over={why:'Agreement'};play()}),btn('⚑ Resign',()=>{over={winner:foe(t),why:'Resignation'};play()}));else extra.push(btn('Rematch',local))}
+ const info=net?`Room ${net.code} · you are ${side(net.me)} · ${!net.ok?'⚠ Reconnecting…':Date.now()-net.foeAt>15000?'opponent away':'opponent connected'}`:'';
+ show(el('p',head),info&&el('p',info),msg&&el('p',msg),board(tap,{view,targets:list.map(m=>m.to),mark:over?-1:sec[view]}),...extra,btn('🏠 Menu',()=>{if(over||confirm(net?'Leave? You can rejoin with the room code.':'Leave this game?'))menu()}))}
+function step(u){const t=g.s.t,m=apply(g,u);if(!m)return false;track(sec,m,t);last=m;sel=promo=null;return true}
+async function make(m){const u=uci(m);
+ if(!net){step(u);over=status(g,sec[g.s.t]);if(over)return play();sel=null;return cover(`Pass the phone to ${side(g.s.t)}.`,play)}
+ const mine=net,r=net.room,log=[r.log,u].filter(Boolean).join(' ');mine.sending=true;play();
+ try{await api(path(),'PATCH',{log,turn:mine.me==='w'?r.b:r.w,offer:null});if(net===mine){r.log=log;r.offer=null;sync(r)}}catch(e){msg='Move not sent: '+e.message}finally{mine.sending=false;if(net===mine)play()}}
+/* ── online. The choice lives in chess/hqSecrets, which only its owner can read until the game ends. ── */
+const token=()=>{try{return parent.crazytg.idToken()}catch(e){return Promise.reject(new Error('Open this game from the CrazyTG website and sign in.'))}};
+async function api(p,method='GET',body){const r=await fetch(`${DB}/${p}.json?auth=${await token()}`,{method,cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});if(!r.ok)throw new Error('Server refused the request ('+r.status+')');return r.json()}
+const path=(c=net.code)=>'chess/hq/'+c,secretPath=(c,u=uid)=>`chess/hqSecrets/${c}/${u}`,newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
+const fail=e=>show(el('h2','Online'),el('p',e.message),btn('← Back',menu));
+const send=p=>api(path(),'PATCH',p).catch(e=>{msg=e.message;play()});
+function online(){if(!uid)return fail(new Error('Sign in with Google on CrazyTG Games to play online.'));const input=el('input');input.placeholder='Room code';input.maxLength=6;let saved='';try{saved=localStorage.hiddenQueenRoom||''}catch(e){}
+ show(el('h2','Online'),btn('Create room',()=>create().catch(fail)),el('br'),input,btn('Join',()=>join(input.value.trim().toUpperCase()).catch(fail)),el('br'),saved&&btn('↩ Reconnect to '+saved,()=>join(saved).catch(fail)),btn('← Back',menu))}
+async function create(){const at=visit,code=newCode();await api(path(code),'PUT',{w:uid,wn:myName(),log:'',turn:uid});if(at===visit)await enter(code,'w')}
+async function join(code){if(!/^[A-Z2-9]{6}$/.test(code))throw new Error('Room codes have 6 characters.');const at=visit;let r=await api(path(code));if(!r)throw new Error('No room with that code.');
+ if(r.w!==uid&&r.b!==uid){if(r.b)throw new Error('That room is full.');await api(path(code),'PATCH',{b:uid,bn:myName()})}if(at===visit)await enter(code,r.w===uid?'w':'b')}
+async function enter(code,me){const at=++visit;clearTimeout(timer);mode='online';g=fresh();sec={w:null,b:null};last=sel=promo=over=null;msg='';try{localStorage.hiddenQueenRoom=code}catch(e){}
+ const saved=await api(secretPath(code));if(at!==visit)return;
+ const start=async pick=>{const name=pick;if(!saved)await api(secretPath(code),'PUT',name);await api(path(code)+'/ready','PATCH',{[uid]:true});if(at!==visit)return;
+  net={code,me,room:null,ok:true,start:C.index(name),foeAt:Date.now(),beat:0};sec[me]=net.start;poll()};
+ if(saved)await start(saved);else choose(me,s=>start(C.name(s)).catch(fail))}
+async function poll(){const mine=net;if(!mine)return;
+ try{const r=await api(path());if(net!==mine)return;mine.room=r;mine.ok=true;const other=mine.me==='w'?r.b:r.w,beat=r.seen?.[other];if(beat&&beat!==mine.beatSeen){mine.beatSeen=beat;mine.foeAt=Date.now()}
+  if(Date.now()-mine.beat>5000){mine.beat=Date.now();api(path()+'/seen','PATCH',{[uid]:{'.sv':'timestamp'}}).catch(()=>{})}
+  mine.ready=!!(r.ready?.[r.w]&&r.b&&r.ready?.[r.b]);
+  if(!mine.ready)show(el('h2','Room '+mine.code),el('p',r.b?'Waiting for both players to pick…':'Waiting for an opponent…'),btn('📨 Invite a friend',()=>{const text=`Play Hidden Queen with me on crazytg-games.vercel.app. Room code: ${mine.code}`;(navigator.share?navigator.share({text}):navigator.clipboard.writeText(text)).catch(()=>{})}),btn('← Leave',menu));
+  else{if(!sync(r))return;if(r.end&&!mine.checked)await verify(r,mine);if(net!==mine)return;const key=JSON.stringify([r.log,r.end,r.offer,r.next,msg,Date.now()-mine.foeAt>15000]);if(key!==mine.drawn){mine.drawn=key;play()}}}
+ catch(e){if(net!==mine)return;mine.ok=false;if(mine.ready){mine.drawn=null;play()}}
+ if(net===mine)timer=setTimeout(poll,1000)}
+function sync(r){const list=r.log?r.log.split(' '):[];for(let i=g.n;i<list.length;i++)if(!step(list[i])){menu();fail(new Error('Your opponent sent an illegal move, so this game was stopped.'));return false}
+ if(r.end)over=over?.checked?over:r.end==='d'?{why:'Draw'}:{winner:r.end,why:g.win?'King captured':'Game over'};
+ else{const s=g.win||g.s.t===net.me?status(g,sec[g.s.t]):null;if(s){over=s;const end=s.winner||'d';if(end!==net.me&&net.ended!==g.n){net.ended=g.n;send({end})}}}return true}
+// After the game both choices open up, so each device can check the other player really used one pawn.
+async function verify(r,mine){const other=mine.me==='w'?r.b:r.w,name=await api(secretPath(mine.code,other));if(!name)return;mine.checked=true;
+ const them=foe(mine.me),r2=fresh(),hq={w:null,b:null};hq[them]=C.index(name);hq[mine.me]=mine.start;let honest=true;
+ for(const u of(r.log?r.log.split(' '):[])){const t=r2.s.t,from=hq[t],before=r2.s,m=apply(r2,u);if(!m){honest=false;break}
+  const odd=!C.pseudo(before).some(x=>x.from===m.from&&x.to===m.to);if((odd||m.star)&&m.from!==from)honest=false;if(m.from===from&&(m.cap||lastRank(m.to,t))&&!m.star)honest=false;track(hq,m,t)}
+ msg=honest?`${side(them)}'s hidden queen started on ${name}.`:'⚠ The opponent broke the hidden queen rules. The game counts as yours.';
+ if(!honest)over={winner:mine.me,why:'Opponent cheated',checked:true};mine.drawn=null}
+async function rematch(){const old=net.code,at=visit,r=await api(path(old));if(r.next)return join(r.next);const code=newCode();await api(path(code),'PUT',{w:uid,wn:myName(),log:'',turn:uid});await api(path(old),'PATCH',{next:code});if(at===visit)await enter(code,'w')}
+menu();
+</script>

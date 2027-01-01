@@ -11,12 +11,14 @@ const token=()=>{try{return parent.crazytg.idToken()}catch(e){return Promise.rej
 async function api(path,method='GET',body){const r=await fetch(`${DB}/${path}.json?auth=${await token()}`,{method,cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
  if(!r.ok)throw Object.assign(new Error('Server refused the request ('+r.status+')'),{status:r.status});return r.json()}
 function keep(){try{localStorage[STORE]=JSON.stringify(me);localStorage.crazyChessCfgV1=JSON.stringify(cfg)}catch(e){}if(uid&&synced)api('chessStats/'+uid,'PUT',me).catch(()=>{})}
-async function pull(){if(!uid)return;try{const c=await api('chessStats/'+uid);if(c&&c.w+c.l+c.d>=me.w+me.l+me.d)me={history:[],...c};synced=true;keep()}catch(e){}}
+async function pull(){if(!uid)return;try{const c=await api('chessStats/'+uid);if(c&&c.w+c.l+c.d>=me.w+me.l+me.d)me={...me,history:[],...c};synced=true;keep()}catch(e){}}
 const theme=()=>document.body.dataset.theme=cfg.theme;
 function screen(...kids){$('ov').replaceChildren(box('panel',...kids));$('ov').style.display='flex'}
 const back=()=>btn('← Home',home);
 function card(icon,title,sub,go){const b=btn('',go||(()=>{}),'card');b.append(el('i','',icon),el('b','',title),el('small','',sub));b.disabled=!go;return b}
-function leave(){clearTimeout(timer);net=null;localGame=false}
+// `visit` changes on every leave, so online requests that finish late can be ignored.
+let visit=0;
+function leave(){visit++;clearTimeout(timer);if(net?.queued)api('chess/queue','DELETE').catch(()=>{});net=null;localGame=false}
 function home(){leave();stopAI();
  screen(el('div','logo','♛ CRAZY CHESS'),box('profile',el('i','',me.face),box('',el('b','',myName()),el('small','',uid?`Rating ${me.rating}`:`Rating ${me.rating} · sign in to save and play online`))),
   box('cards',card('🤖','Play vs AI','5 levels · 5 personalities',()=>{leave();setup.mode='ai';menu()}),card('🌐','Online','Quick match or private room',online),
@@ -38,20 +40,22 @@ function online(){leave();if(!uid)return fail(new Error('Sign in with Google on 
  const input=el('input');input.placeholder='Room code';input.maxLength=6;let saved='';try{saved=localStorage.crazyChessRoom||''}catch(e){}
  screen(el('h2','','Online Multiplayer'),btn('⚡ Quick Match',()=>quick().catch(fail),'c gold'),btn('🔒 Create Private Room',()=>create().catch(fail)),input,
   btn('Join with code',()=>join(input.value.trim().toUpperCase()).catch(fail)),...(saved?[btn(`↩ Reconnect to ${saved}`,()=>join(saved).catch(fail))]:[]),back())}
-async function create(){const code=newCode();await api('chess/rooms/'+code,'PUT',{w:uid,wn:myName(),wr:me.rating,log:'',turn:uid});enter(code,'w');return code}
-async function join(code){if(!/^[A-Z2-9]{6}$/.test(code))throw new Error('Room codes have 6 characters.');
+async function create(){const at=visit,code=newCode();await api('chess/rooms/'+code,'PUT',{w:uid,wn:myName(),wr:me.rating,log:'',turn:uid});if(at===visit)enter(code,'w');return code}
+async function join(code){const at=visit;if(!/^[A-Z2-9]{6}$/.test(code))throw new Error('Room codes have 6 characters.');
  let r=await api('chess/rooms/'+code);if(!r)throw new Error('No room with that code.');
  if(r.w!==uid&&r.b!==uid){if(r.b)throw new Error('That room is full.');await api('chess/rooms/'+code,'PATCH',{b:uid,bn:myName(),br:me.rating})}
- enter(code,r.w===uid?'w':'b')}
-async function quick(){screen(el('h2','','Finding an opponent…'),back());
- const q=await api('chess/queue');
+ if(at===visit)enter(code,r.w===uid?'w':'b')}
+async function quick(){leave();const at=visit;screen(el('h2','','Finding an opponent…'),back());
+ const q=await api('chess/queue');if(at!==visit)return;
  if(q&&q.uid!==uid&&Date.now()-q.t<30000){try{await join(q.code);api('chess/queue','DELETE').catch(()=>{});return}catch(e){}}
- const code=await create();net.queued=true;await api('chess/queue','PUT',{uid,code,t:NOW}).catch(()=>{})}
+ if(at!==visit)return;const code=await create();if(net?.code!==code)return;net.queued=true;await api('chess/queue','PUT',{uid,code,t:NOW}).catch(()=>{})}
 function enter(code,colour){clearTimeout(timer);ai=null;localGame=false;net={code,me:colour,room:null,ok:true,beat:0};try{localStorage.crazyChessRoom=code}catch(e){}flip=colour==='b';reset();waiting();poll()}
 function waiting(){const invite=`Play Crazy Chess with me on crazytg-games.vercel.app. Room code: ${net.code}`;
  screen(el('h2','','Waiting for opponent'),el('div','logo',net.code),btn('📨 Invite a Friend',()=>{(navigator.share?navigator.share({text:invite}):navigator.clipboard.writeText(invite)).catch(()=>{})},'c gold'),el('p','','Send the code to your friend.'),back())}
 async function poll(){const mine=net;if(!mine)return;
  try{const r=await api(room());if(net!==mine)return;if(!r)throw new Error('Room not found');const first=!mine.room,joined=!mine.room?.b&&r.b;mine.room=r;mine.ok=true;
+  // Time opponent heartbeats on this device's clock, so a wrong system clock cannot matter.
+  const beat=r.seen?.[mine.me==='w'?r.b:r.w];if(beat!==mine.foeBeat){mine.foeBeat=beat;mine.foeAt=Date.now()}
   if(joined){hide();mine.queued=false}
   if(mine.queued)api('chess/queue','PUT',{uid,code:mine.code,t:NOW}).catch(()=>{});
   if(Date.now()-mine.beat>5000){mine.beat=Date.now();api(room('seen'),'PATCH',{[uid]:NOW}).catch(()=>{})}
@@ -89,8 +93,7 @@ end=function(s){record(s);baseEnd(s);if(net){ask(s.winner?`${s.winner===net.me?'
 draw=function(){baseDraw();const r=net?.room,names=net?[r?.wn||'…',r?.bn||'…']:ai?(ai.colour==='b'?[myName(),PEOPLE[ai.persona][0]]:[PEOPLE[ai.persona][0],myName()]):cfg.names;
  $('who').textContent=`♔ ${names[0]}   vs   ♚ ${names[1]}`;
  $('acts').append(btn('🏠 Home',home));
- if(!net)return;const seen=r?.seen?.[net.me==='w'?r.b:r.w];
- $('status').textContent=(!net.ok?'⚠ Reconnecting… ':!r?.b?'Waiting for opponent · ':over?'Game over · ':st.t===net.me?'Your move · ':"Opponent's move · ")+`Room ${net.code}`+(r?.b&&net.ok?Date.now()-seen>15000?' · opponent away':' · connected':'');
+ if(!net)return; $('status').textContent=(!net.ok?'⚠ Reconnecting… ':!r?.b?'Waiting for opponent · ':over?'Game over · ':st.t===net.me?'Your move · ':"Opponent's move · ")+`Room ${net.code}`+(r?.b&&net.ok?!net.foeBeat||Date.now()-net.foeAt>15000?' · opponent away':' · connected':'');
  $('acts').replaceChildren(btn('½ Offer draw',()=>{if(!over&&r?.b)send({offer:uid})}),btn('⚑ Resign',()=>{if(!over&&r?.b)ask('Resign this game?',btn('Yes',()=>{hide();send({end:net.me==='w'?'b':'w'})}),btn('No',hide))}),
   btn('⇅ Flip',()=>{flip=!flip;draw()}),btn(muted?'🔇':'🔊',()=>{muted=!muted;draw()}),btn('🏠 Home',home))};
 theme();home();pull();

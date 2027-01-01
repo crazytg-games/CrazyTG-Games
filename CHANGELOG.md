@@ -39,3 +39,6 @@ Publish rules and code together: each needs the other.
 
 ## Hidden Queen redesign
 - Full 8x8 board; one pawn secretly moves as a queen and looks identical. Ask about squares, then accuse a pawn. Three difficulties, paid hints.
+
+## Hidden Queen (real game)
+- Replaces the investigation puzzle: public/games/hidden-queen.html, local and online. Publish database.rules.json.

@@ -39,17 +39,26 @@ const lip=(q,s)=>q.end?0:Math.max(0,s-q.s1+14)**2*.022;
 const kick=(q,s)=>q.kick&&s>q.kick-10&&s<=q.kick?(s-q.kick+10)**2*.028:0;
 const sy=(q,s,u)=>q.dy-s*.2+lip(q,s)+kick(q,s)+.07*(u-q.dx)**2;
 function build(){
- L=LEVELS[save.level];scene=new T.Scene();scene.background=new T.Color([0x149cff,0xff9e7a,0x27317a][save.level]);scene.fog=new T.Fog(scene.background,90,420);
- scene.add(new T.HemisphereLight(0xffffff,0x336688,1.1));
+ L=LEVELS[save.level];scene=new T.Scene();scene.background=new T.Color([0x38bdf8,0xff9e7a,0x27317a][save.level]);scene.fog=new T.Fog(scene.background,110,480);
+ scene.add(new T.HemisphereLight(0xffffff,0x336688,1.15));
  slides=[];for(let i=0;i<L.tiers;i++)slides.push({s0:i?i*210-45:0,s1:(i+1)*210,dx:i%2?11:0,dy:-i*13,w:L.w});
  for(let i=1;i<L.tiers-1;i++)slides.push({s0:i*210+5,s1:(i+1)*210+20,dx:-17,dy:-i*13-7,w:L.w*.65,alt:true});
  slides.forEach((q,i)=>{if(i<L.tiers-1)q.kick=q.s0+140});
  const end=L.tiers*210;slides[L.tiers-1].end=true;
  // optional shortcut: a slide far below that only a good glide reaches
  slides.push({s0:320,s1:470,dx:25,dy:-22,w:4,bonus:true});
- const cv=document.createElement('canvas');cv.width=cv.height=64;const g=cv.getContext('2d');cv.width=cv.height=128;g.fillStyle='#8fd8ea';g.fillRect(0,0,128,128);g.strokeStyle='#ffffff';g.lineWidth=5;
- for(let i=0;i<22;i++){const x=(i*47)%128,y=(i*71)%128,r=10+i%4*4;for(const dx of[-128,0,128])for(const dy of[-128,0,128]){g.beginPath();g.ellipse(x+dx,y+dy,r,r*.75,i,0,7);g.stroke()}}
+ const cv=document.createElement('canvas');cv.width=cv.height=256;const g=cv.getContext('2d');
+ const grad=g.createLinearGradient(0,0,0,256);grad.addColorStop(0,'#9beeff');grad.addColorStop(1,'#4dd4f7');g.fillStyle=grad;g.fillRect(0,0,256,256);
+ g.strokeStyle='rgba(255,255,255,0.72)';g.lineWidth=4.5;
+ for(let i=0;i<28;i++){const x=(i*53)%256,y=(i*79)%256,r=14+(i%4)*6;
+  for(const dx of[-256,0,256])for(const dy of[-256,0,256]){g.beginPath();g.ellipse(x+dx,y+dy,r,r*.72,i*.6,0,Math.PI*2);g.stroke()}}
+ g.fillStyle='rgba(255,255,255,0.22)';for(let i=0;i<14;i++){g.beginPath();g.arc((i*89)%256,(i*41)%256,4+(i%3)*3,0,Math.PI*2);g.fill()}
  L.tex=new T.CanvasTexture(cv);L.tex.wrapS=L.tex.wrapT=T.RepeatWrapping;
+ const boostTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+  x.fillStyle='#fde047';x.fillRect(0,0,128,128);x.fillStyle='#f97316';
+  for(const y of[28,74,114]){x.beginPath();x.moveTo(64,y-24);x.lineTo(114,y+14);x.lineTo(92,y+14);x.lineTo(64,-6);x.lineTo(36,y+14);x.lineTo(14,y+14);x.closePath();x.fill()}
+  const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;return t})();
+ L.boosts=[];
  slides.forEach((q,i)=>{const p=[],uv=[],col=[],ix=[],N=Math.ceil((q.s1-q.s0)/2),M=10,c=new T.Color();
   for(let a=0;a<=N;a++){const s=q.s0+(q.s1-q.s0)*a/N;for(let b=0;b<=M;b++){const o=(b/M*2-1)*q.w,u=q.dx+o;p.push(cx(s)+u,sy(q,s,u),-s);uv.push(b/M*3,s/8);
     c.set(q.bonus?0xfde047:q.alt?0xff9ed8:0x19d3e6);col.push(c.r,c.g,c.b);
@@ -82,9 +91,19 @@ function build(){
  for(const[z,e,c]of[[32,-1,0xef4444],[58,1,0x3b82f6],[82,-1,0xf59e0b]]){const x=cx(z)+e*(L.w+7),h=gy(z);add(cyl,0xffffff,x,h+2.5,-z,.15,5,.15);add(cone,c,x,h+5.3,-z,3.4,1.4,3.4);add(ball,c===0xef4444?0xffffff:0xef4444,x+2.5,h+.9,-z+2,.9,.9,.9)}
  for(let i=0;i<3;i++)add(ball,[0x22c55e,0x06b6d4,0x84cc16][i],cx(46)+L.w+4+i*1.6,gy(46)+3.4,-46,.65,3.6,.2);
  const bx=cx(24)-L.w-5,h=gy(24);add(box,0x8b5a2b,bx,h+1,-24,1.6,.3,6);add(box,0x8b5a2b,bx-.8,h+2.1,-24,.3,1.6,6)}
+ slides.forEach(q=>{if(q.bonus)return;for(let s=q.s0+95;s<q.s1-35;s+=135){const pad=new T.Mesh(new T.PlaneGeometry(q.w*1.35,14),new T.MeshBasicMaterial({map:boostTex,transparent:true,opacity:.92,side:T.DoubleSide,depthWrite:false}));
+  pad.rotation.x=-Math.PI/2+Math.atan(.2);pad.position.set(cx(s)+q.dx,sy(q,s,q.dx)+.16,-s);scene.add(pad);L.boosts.push({q,s,w:q.w*1.15})}});
  coins=[];const cg=new T.TorusGeometry(.7,.25,8,16),cm=mat(0xffd400);
  slides.forEach(q=>{for(let s=q.s0+60;s<q.s1-20;s+=q.bonus?9:q.alt?12:26){const u=q.dx+Math.sin(s)*q.w*.6,m=new T.Mesh(cg,cm);m.position.set(cx(s)+u,sy(q,s,u)+1,-s);scene.add(m);coins.push(m)}});
  for(let i=0;i<9;i++){const f=new T.Mesh(new T.BoxGeometry(2,1.6,.3),mat(i%2?0xffffff:0x111111));const u=slides[L.tiers-1].dx-L.w+i*L.w/4;f.position.set(cx(end-8)+u,sy(slides[L.tiers-1],end-8,u)+7,-end+8);scene.add(f)}
+ {const endQ=slides[L.tiers-1],ez=end+38,ey=sy(endQ,end,endQ.dx)-16,ex=cx(end)+endQ.dx;
+  const pcv=document.createElement('canvas');pcv.width=pcv.height=128;const pg=pcv.getContext('2d');
+  for(let r=0;r<8;r++)for(let c=0;c<8;c++){pg.fillStyle=(r+c)%2?'#38bdf8':'#e0f2fe';pg.fillRect(c*16,r*16,16,16)}
+  const ptex=new T.CanvasTexture(pcv);ptex.wrapS=ptex.wrapT=T.RepeatWrapping;ptex.repeat.set(4,4);
+  const pool=new T.Mesh(new T.BoxGeometry(46,3,46),new T.MeshPhongMaterial({map:ptex,shininess:110}));pool.position.set(ex,ey,-ez);scene.add(pool);
+  const deck=new T.Mesh(new T.BoxGeometry(82,2.2,78),mat(0xfde68a));deck.position.set(ex,ey-.9,-ez);scene.add(deck);
+  for(const[dx,dz]of[[-25,-25],[25,-25],[-25,25],[25,25]]){const tr=new T.Mesh(new T.CylinderGeometry(.6,1.1,12,6),mat(0x92400e));tr.position.set(ex+dx,ey+6,-ez+dz);scene.add(tr);
+   const cn=new T.Mesh(new T.ConeGeometry(5.5,9,7),mat(0x22c55e));cn.position.set(ex+dx,ey+14,-ez+dz);scene.add(cn)}}
  L.end=end-8;
  const solo=save.mode===0||save.mode===2;
  const crew=[['You'],['Mako','safe',0xef4444],['Pip','daring',0xf97316],['Ziggy','shortcut',0x8b5cf6],['Luna','aggressive',0xec4899],['Rex','clumsy',0x22c55e]];
@@ -117,20 +136,22 @@ C.onpointerdown=e=>{dragX=e.clientX;C.setPointerCapture(e.pointerId)};
 C.onpointermove=e=>{if(dragX===null)return;const d=e.clientX-dragX;keys.left=d<-18;keys.right=d>18};
 C.onpointerup=C.onpointercancel=()=>{dragX=null;keys.left=keys.right=false};
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(state==='race')pause()});
-// AI aims for the next main slide
 function think(r){
  const want=r.style==='daring'?q=>q.alt:r.style==='shortcut'?q=>q.bonus:null,main=q=>!q.alt&&!q.bonus;
  const ok=q=>q!==r.q&&r.s>q.s0-20&&r.s<q.s0+35&&r.y>sy(q,q.s0+40,q.dx);
  let t=r.q;
  if(r.q){const branch=want&&main(r.q)&&slides.find(q=>want(q)&&ok(q));
   if(branch)t=r.t=branch;else{if(r.s>r.q.s1-40&&!r.q.end)t=slides.find(q=>main(q)&&q.s1>r.q.s1+40);r.t=t}}
- else{const w=want&&slides.find(q=>want(q)&&r.s>q.s0-50&&r.s<q.s0+40&&r.y>sy(q,r.s+25,q.dx));if(w)r.t=w;t=r.t;if(!t||r.s>t.s1-15||r.y<sy(t,r.s,t.dx)-1)t=r.t=slides.find(q=>main(q)&&q.s1>r.s+20&&sy(q,r.s,q.dx)<r.y+.5)||slides[L.tiers-1]}
+ else{const w=want&&slides.find(q=>want(q)&&r.s>q.s0-50&&r.s<q.s0+40&&r.y>sy(q,r.s+25,q.dx));if(w)r.t=w;t=r.t;if(!t||r.s>t.s1-15||r.y<sy(t,r.s,t.dx)-1)t=r.t=slides.find(q=>main(q)&&q.s1>r.s+20&&sy(q,r.s,t.dx)<r.y+.5)||slides[L.tiers-1]}
  t=t||slides[L.tiers-1];
  const d=t.dx+(r.q===t?r.bias:0)-r.u,slip=r.style==='clumsy'&&Math.sin(time*1.3)>.93;
  return{left:d<-.6,right:d>.6,up:!!r.q&&Math.abs(d)<3&&r.style!=='safe',down:false,jump:!r.q&&!slip&&r.y-sy(t,r.s,t.dx)>3,tap:false}}
 function step(r,k,dt){
  const dir=(k.right?1:0)-(k.left?1:0),ps=r.s,py=r.y;
- if(r.q){const q=r.q,top=30+(r.ai?r.pace:0)+(q.alt||q.bonus?5:0)+(k.up?8:0)-(k.down?12:0);r.v+=(top-r.v)*dt*.9;
+ if(r.q){const onBoost=L.boosts&&L.boosts.some(b=>b.q===r.q&&Math.abs(r.s-b.s)<9&&Math.abs(r.u-r.q.dx)<b.w);
+  if(onBoost){r.v=Math.max(r.v,44);if(!r.ai&&(!r.boostCd||r.boostCd<=0)){r.boostCd=.45;L.shake=Math.max(L.shake||0,.22);splash(r,10);tone(760,.16,'triangle',.09)}}
+  r.boostCd=Math.max(0,(r.boostCd||0)-dt);
+  const q=r.q,top=30+(r.ai?r.pace:0)+(q.alt||q.bonus?5:0)+(k.up?8:0)-(k.down?12:0);r.v+=(top-r.v)*dt*.9;
   const bend=(cx(r.s+3)-2*cx(r.s)+cx(r.s-3))/9;
   r.u+=(dir*(k.up?9:13)-bend*r.v*r.v*.12-(r.u-q.dx)*.5)*dt;r.s+=r.v*dt;
   if(k.tap||r.buf>0){r.buf=0;r.q=null;r.vy=8+r.v*.17+(!q.end&&r.s>q.s1-14?6:0);r.y+=.3;if(!r.ai)tone(520,.2,'square')}
@@ -153,8 +174,8 @@ function out(){state='out';for(const k in keys)keys[k]=false;
  show(el('h1','You fell!'),el('p',`PROGRESS: ${Math.min(100,me.cp/L.end*100|0)}%   ·   OUTS: ${L.falls} 💀`),btn('Continue from checkpoint',()=>{state='race';$('menu').style.display='none'},true),btn('Try again',start),btn('Menu',menu))}
 function place(r){r.m.position.set(cx(r.s)+r.u,r.y,-r.s)}
 function pose(r,dt,k){place(r);const air=!r.q,glide=air&&k.jump,b=r.m.body;r.squash=Math.max(0,(r.squash||0)-dt);
- b.rotation.z+=((k.left?.45:k.right?-.45:0)-b.rotation.z)*Math.min(1,dt*7);const lean=glide?-1.35:air?-.5:-1.5;b.position.y+=((air?0:.55)-b.position.y)*Math.min(1,dt*9);b.rotation.x+=(lean-b.rotation.x)*Math.min(1,dt*9);b.scale.y=1-r.squash;
- r.m.limbs.forEach((l,i)=>{const z=(i%2?1:-1)*(glide?(i<2?2:.7):air?(i<2?1.2:.3):(i<2?2.5+Math.sin(time*9+i*3)*.3:.25));l.rotation.z+=(z-l.rotation.z)*Math.min(1,dt*10)})}
+ b.rotation.z+=((k.left?.45:k.right?-.45:0)-b.rotation.z)*Math.min(1,dt*7);const lean=glide?-1.48:air?-.75:-1.5;b.position.y+=((air?.25:.55)-b.position.y)*Math.min(1,dt*9);b.rotation.x+=(lean-b.rotation.x)*Math.min(1,dt*9);b.scale.y=1-r.squash;
+ r.m.limbs.forEach((l,i)=>{const z=(i%2?1:-1)*(glide?(i<2?2.35:1.05):air?(i<2?1.6:.65):(i<2?2.5+Math.sin(time*9+i*3)*.3:.25));l.rotation.z+=(z-l.rotation.z)*Math.min(1,dt*10)})}
 function follow(a){const t=new T.Vector3(cx(me.s-13)+me.u*.8,me.y+(me.q?10:11),-me.s+16);cam.position.lerp(t,a);const fov=62+me.v*.3+(me.q?0:6);cam.fov+=(fov-cam.fov)*.1;cam.updateProjectionMatrix();L.shake=Math.max(0,(L.shake||0)-.016);cam.position.y+=(Math.random()-.5)*L.shake;
  cam.lookAt(cx(me.s+12)+me.u*.8,me.y-(me.q?1:5),-me.s-14)}
 function tick(dt){
@@ -186,11 +207,11 @@ function finish(){state='done';const p=rank(),i=save.level,solo=racers.length<2,
  if(!solo&&p===1)award('Champion');if(!L.falls)award('Dry Run');persist();
  for(let n=0;n<5;n++)splash(me,18);tone(700,.6,'triangle',.15);
  const all=[...racers].sort((a,b)=>(a.done||1e9)-(b.done||1e9)||b.s-a.s);
- show(el('h1',solo?'🎉 Finished!':`🎉 You finished #${p}`),el('p',`${time.toFixed(1)}s${record?' · New best!':''} · +${prize} 🪙`),...all.map((r,n)=>el('div',`${n+1}. ${r.n} ${r.done?r.done.toFixed(1)+'s':'still racing'}`)),row([btn('Race again',start,true),btn('Menu',menu)]))}
+ show(el('h1',solo?'🏆 VICTORY!':`🏆 VICTORY · #${p}`),el('p',`${time.toFixed(1)}s${record?' · New best!':''} · +${prize} 🪙`),...all.map((r,n)=>el('div',`${n+1}. ${r.n} ${r.done?r.done.toFixed(1)+'s':'still racing'}`)),row([btn('Race again',start,true),btn('Menu',menu)]))}
 $('pb').onclick=e=>{e.target.blur();pause()};$('rb').onclick=e=>{e.target.blur();if(state!=='menu')start()};
 let last=0;R.setAnimationLoop(t=>{const dt=Math.min(.033,(t-last)/1000);last=t;
  if(state==='done')for(const d of drops)d.visible=false;
- if(state==='race'){tick(dt);follow(Math.min(1,dt*7));L.tex.offset.y+=dt*1.5;
+ if(state==='race'){tick(dt);follow(Math.min(1,dt*7));L.tex.offset.y+=dt*2.1;
   for(const d of drops)if(d.life>0){d.life-=dt;d.vel[1]-=20*dt;d.position.x+=d.vel[0]*dt;d.position.y+=d.vel[1]*dt;d.position.z+=d.vel[2]*dt;d.visible=d.life>0}}
  $('hud').textContent=state==='menu'?'':count>0?`Ready… ${Math.ceil(count)}`:`💀${L.falls}  ${MODES[save.mode]}  #${rank()}/${racers.length}  ${time.toFixed(1)}s  🪙${L.got}  ${Math.min(100,me.s/L.end*100|0)}%${me.q?'':'\n🪂 Hold Space to glide'}`;
  $('bar').style.display=state==='menu'?'none':'';if(state!=='menu')$('bar').innerHTML=[...racers].reverse().map(r=>`<i style="left:${Math.max(0,Math.min(100,r.s/L.end*100))}%;background:${r.ai?'#8b5cf6':'#facc15'}"></i>`).join('');

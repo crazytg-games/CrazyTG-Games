@@ -23,11 +23,15 @@ function HQ({ onClose }: { onClose: () => void }) {
     setChats((c) => ({ ...c, [id]: next }));
     setText(''); setError(''); setBusy(true);
     try {
-      const res = await fetch('/api/agents', {
+      const payload = JSON.stringify({ agent: id, messages: next.map((m) => ({ role: m.role, content: m.content.slice(0, 6000) })) });
+      const request = async (forceRefresh: boolean) => fetch('/api/agents', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await idToken()}` },
-        body: JSON.stringify({ agent: id, messages: next.map((m) => ({ role: m.role, content: m.content.slice(0, 6000) })) }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await idToken(forceRefresh)}` },
+        body: payload,
+        cache: 'no-store',
       });
+      let res = await request(false);
+      if (res.status === 401) res = await request(true);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       setChats((c) => ({ ...c, [id]: [...next, { role: 'assistant', content: data.reply, tools: data.tools }] }));

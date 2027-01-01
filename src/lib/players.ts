@@ -343,13 +343,23 @@ export function describeAuthError(err: unknown): string {
 
 const googleLinkUrl = (uid: string) => `${DB_URL}/googleLinks/${encodeURIComponent(uid)}.json`;
 
-export async function idToken(): Promise<string> {
+export async function idToken(forceRefresh = false): Promise<string> {
   const u = (loadFirebase().auth as {
-    currentUser: { getIdToken(): Promise<string> } | null;
+    currentUser: { uid: string; getIdToken(forceRefresh?: boolean): Promise<string> } | null;
   }).currentUser;
 
   if (!u) throw new Error('Please sign in with Google first.');
-  return u.getIdToken();
+  const token = await u.getIdToken(forceRefresh);
+  if (!token) throw new Error('Firebase did not provide an ID token. Please sign in again.');
+  return token;
+}
+
+/** Current Firebase UID, exposed to same-origin game iframes for account consistency checks. */
+export function currentFirebaseUid(): string {
+  const user = (loadFirebase().auth as {
+    currentUser: { uid: string } | null;
+  }).currentUser;
+  return user?.uid ?? '';
 }
 
 /* ───────────── CrazyTG owner verification ───────────── */
@@ -665,4 +675,6 @@ export function timeAgo(ts: number): string {
 }
 
 // Lets same-origin games save progress under the signed-in player's UID.
-(window as unknown as { crazytg: { idToken: typeof idToken } }).crazytg = { idToken };
+(window as unknown as {
+  crazytg: { idToken: typeof idToken; currentUid: typeof currentFirebaseUid };
+}).crazytg = { idToken, currentUid: currentFirebaseUid };

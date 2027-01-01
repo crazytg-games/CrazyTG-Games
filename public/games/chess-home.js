@@ -7,9 +7,33 @@ try{Object.assign(me,JSON.parse(localStorage[STORE]))}catch(e){}try{Object.assig
 const myName=()=>acc.username||'Guest';
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const box=(cls,...kids)=>{const d=el('div',cls);d.append(...kids);return d};
-const token=()=>{try{return parent.crazytg.idToken()}catch(e){return Promise.reject(new Error('Open Crazy Chess from the CrazyTG website and sign in.'))}};
-async function api(path,method='GET',body){const r=await fetch(`${DB}/${path}.json?auth=${await token()}`,{method,cache:'no-store',body:body===undefined?undefined:JSON.stringify(body)});
- if(!r.ok)throw Object.assign(new Error('Server refused the request ('+r.status+')'),{status:r.status});return r.json()}
+const token=async(forceRefresh=false)=>{
+ try{
+  const bridge=parent.crazytg;
+  if(!bridge||typeof bridge.idToken!=='function')throw new Error('The CrazyTG sign-in bridge is unavailable.');
+  const activeUid=typeof bridge.currentUid==='function'?bridge.currentUid():'';
+  if(uid&&activeUid&&uid!==activeUid)throw new Error('Your signed-in account changed. Close and reopen Crazy Chess, then try again.');
+  const value=await bridge.idToken(forceRefresh);
+  if(typeof value!=='string'||!value.trim())throw new Error('Firebase returned an empty sign-in token. Please sign in again.');
+  return value;
+ }catch(e){return Promise.reject(e instanceof Error?e:new Error('Open Crazy Chess from CrazyTG Games and sign in.'))}
+};
+async function api(path,method='GET',body){
+ const request=async(forceRefresh)=>fetch(`${DB}/${path}.json?auth=${encodeURIComponent(await token(forceRefresh))}`,{
+  method,cache:'no-store',headers:body===undefined?undefined:{'Content-Type':'application/json'},
+  body:body===undefined?undefined:JSON.stringify(body)
+ });
+ let r=await request(false);
+ // A Firebase ID token may have been revoked or become stale while the game stayed open.
+ if(r.status===401)r=await request(true);
+ const raw=await r.text();let data=null;try{data=raw?JSON.parse(raw):null}catch(e){}
+ if(!r.ok){
+  const detail=typeof data?.error==='string'?data.error:typeof data?.message==='string'?data.message:'';
+  const label=`Firebase ${method} ${path} failed (${r.status})`;
+  throw Object.assign(new Error(detail?`${label}: ${detail}`:label),{status:r.status,code:detail||'HTTP_'+r.status});
+ }
+ return data;
+}
 function keep(){try{localStorage[STORE]=JSON.stringify(me);localStorage.crazyChessCfgV1=JSON.stringify(cfg)}catch(e){}if(uid&&synced)api('chessStats/'+uid,'PUT',me).catch(()=>{})}
 async function pull(){if(!uid)return;try{const c=await api('chessStats/'+uid);if(c&&c.w+c.l+c.d>=me.w+me.l+me.d)me={...me,history:[],...c};synced=true;keep()}catch(e){}}
 const theme=()=>document.body.dataset.theme=cfg.theme;

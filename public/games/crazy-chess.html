@@ -1,0 +1,69 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Crazy Chess</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a0f1f;color:#e8eefc;font:15px system-ui;display:flex;flex-wrap:wrap;gap:14px;justify-content:center;padding:10px}
+#board{--s:min(calc(100vw - 20px),calc(100vh - 20px),640px);width:var(--s);height:var(--s);display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);border:3px solid #22d3ee;border-radius:8px;overflow:hidden}
+.sq{position:relative;border:0;padding:0;background:#c9d6ef;font-size:calc(var(--s)/10.5);line-height:1;cursor:pointer;font-family:"Segoe UI Symbol","DejaVu Sans",serif}
+.d{background:#4d68a8}.last{box-shadow:inset 0 0 0 99px #facc1566}.sel{box-shadow:inset 0 0 0 4px #22d3ee}.check{background:#ef4444}
+.move:after{content:'';position:absolute;inset:37%;border-radius:50%;background:#0a0f1f77}.move.cap:after{inset:4%;background:none;border:4px solid #0a0f1f88}
+.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 2px 3px #000a}.b{color:#111827;text-shadow:0 0 2px #fff9}
+.co{position:absolute;left:2px;bottom:1px;font:700 10px system-ui;color:#0a0f1f99}
+aside{width:min(100%,300px)}h1{margin:0 0 6px;color:#67e8f9;font-size:24px}button.c{margin:3px;padding:9px 12px;border-radius:10px;border:1px solid #22d3ee66;background:#141c36;color:#fff;cursor:pointer}
+#status{font-weight:700;padding:9px;background:#141c36;border-radius:10px;margin-bottom:6px}#hist{max-height:260px;overflow:auto;background:#10172d;border-radius:10px;padding:8px;font-family:monospace;white-space:pre}
+#ov{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;text-align:center;z-index:2}#ov{overflow:auto;padding:10px;justify-content:safe center}#ov button{font-size:16px}#ov h2,#ov p{margin:4px}
+</style><link rel=stylesheet href=chess-home.css>
+<div id=board></div><aside><h1>♞ Crazy Chess</h1><div id=who></div><div id=status></div><div id=acts></div><div id=hist></div></aside><div id=ov></div>
+<script src=chess-engine.js></script><script src=chess-ai.js></script>
+<script>
+const $=i=>document.getElementById(i),G={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'},side=c=>c==='w'?'White':'Black';
+let st,past,keys,sel,flip=false,over,muted=false,ac;
+const PEOPLE={aggressor:['The Aggressor','🔥','Hunts your king and loves checks.','Attacking','medium','Your king had nowhere to hide!','You survived my attack. Well played.'],
+ defender:['The Defender','🛡️','Castles early and guards everything.','Solid','easy','Patience wins again.','You cracked my wall.'],
+ trickster:['The Trickster','🃏','Fishes for forks and surprises.','Tactical','hard','Did you see that coming?','You saw through my tricks.'],
+ strategist:['The Strategist','🧭','Develops and controls the centre.','Positional','medium','Every square had its purpose.','Your plan was better than mine.'],
+ grandmaster:['The Grandmaster','👑','The strongest engine here.','All-round','expert','A good fight. Study and return.','Remarkable. You beat my best.']};
+let ai=null,worker=null,thinking=false,setup={mode:'ai',colour:'w',level:'medium',persona:'strategist'};
+try{Object.assign(setup,JSON.parse(localStorage.crazyChessSetupV1))}catch(e){}
+function stopAI(){if(worker)worker.terminate();worker=null;thinking=false}
+function think(){if(!ai||over||thinking||st.t!==ai.colour)return;thinking=true;draw();
+ worker=new Worker('chess-ai.js');const started=Date.now(),w=worker;
+ w.onmessage=e=>setTimeout(()=>{if(w!==worker)return;stopAI();const d=e.data,m=d&&Chess.legal(st).find(m=>m.from===d.move.from&&m.to===d.move.to&&m.promo===d.move.promo);if(m)play(m)},Math.max(0,450-(Date.now()-started)));
+ w.onerror=()=>{stopAI();ask('The AI could not start',btn('Retry',()=>{hide();think()}))};
+ w.postMessage({state:st,keys,level:ai.level,persona:ai.persona})}
+function menu(){stopAI();const pick=(key,options)=>{const row=document.createElement('div');for(const[v,label]of options)row.append(btn((setup[key]===v?'✓ ':'')+label,()=>{setup[key]=v;if(key==='persona')setup.level=PEOPLE[v][4];if(key==='level'&&setup.persona==='grandmaster'&&v!=='expert')setup.persona='strategist';menu()}));return row};
+ const t=(tag,x)=>{const e=document.createElement(tag);e.textContent=x;return e},p=PEOPLE[setup.persona];
+ const parts=[t('h2','♞ Crazy Chess'),pick('mode',[['ai','Play vs AI'],['two','Two players']])];
+ if(setup.mode==='ai')parts.push(pick('colour',[['w','Play White'],['b','Play Black']]),pick('level',['beginner','easy','medium','hard','expert'].map(l=>[l,l[0].toUpperCase()+l.slice(1)])),
+  pick('persona',Object.entries(PEOPLE).map(([k,v])=>[k,v[1]+' '+v[0]])),t('p',`${p[1]} ${p[2]} Style: ${p[3]}. Recommended: ${p[4]}.`));
+ parts.push(btn('▶ Start match',start),btn('Cancel',hide));$('ov').replaceChildren(...parts);$('ov').style.display='flex'}
+function start(){try{localStorage.crazyChessSetupV1=JSON.stringify(setup)}catch(e){}ai=setup.mode==='ai'?{colour:setup.colour==='w'?'b':'w',level:setup.level,persona:setup.persona}:null;flip=!!ai&&setup.colour==='b';reset()}
+function undo(){stopAI();let x=past.pop();if(x&&ai&&x.st.t===ai.colour&&past.length)x=past.pop();if(x){st=x.st;keys=x.keys;over=null;sel=null;hide();draw();think()}}
+function beep(f){if(muted)return;try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.12);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(e){}}
+function reset(){stopAI();st=Chess.load();past=[];keys=[Chess.key(st)];sel=null;over=null;hide();draw();think()}
+const hide=()=>$('ov').style.display='none';
+const btn=(t,f,c='c')=>{const b=document.createElement('button');b.className=c;b.textContent=t;b.onclick=f;return b};
+function ask(title,...buttons){const h=document.createElement('h2'),row=document.createElement('div');h.textContent=title;row.append(...buttons);$('ov').replaceChildren(h,row);$('ov').style.display='flex'}
+function play(m){past.push({st,san:Chess.san(st,m),m,keys:keys.slice()});st=Chess.make(st,m);keys.push(Chess.key(st));sel=null;hide();
+ const s=Chess.status(st,keys);if(s.over)end(s);beep(s.check?880:m.cap?220:440);draw();think()}
+function end(s){stopAI();over=s;const quote=ai&&s.winner?` “${PEOPLE[ai.persona][s.winner===ai.colour?5:6]}”`:'';ask((s.winner?`${side(s.winner)} wins · ${s.reason}`:`Draw · ${s.reason}`)+quote,btn('Rematch',()=>{if(!ai)flip=!flip;reset()}),btn('Menu',menu),btn('View board',hide))}
+function tap(s){if(over||thinking||(ai&&st.t===ai.colour))return;const moves=sel===null?[]:Chess.legal(st).filter(m=>m.from===sel&&m.to===s);
+ if(moves.length>1){ask('Promote to',...moves.map(m=>btn(G[m.promo],()=>play(m))),btn('✕',hide))}
+ else if(moves.length)play(moves[0]);
+ else{sel=Chess.colour(st.b[s])===st.t&&sel!==s?s:null;draw()}}
+function draw(){const legal=over||sel===null?[]:Chess.legal(st).filter(m=>m.from===sel),last=past.at(-1)?.m,check=Chess.inCheck(st),cells=[];
+ for(let i=0;i<64;i++){const s=flip?63-i:i,p=st.b[s],m=legal.find(m=>m.to===s),e=document.createElement('button');
+  e.className='sq'+(((s>>3)+s%8)%2?' d':'')+(last&&(s===last.from||s===last.to)?' last':'')+(s===sel?' sel':'')+(m?' move'+(m.cap?' cap':''):'')+(check&&p===(st.t==='w'?'K':'k')?' check':'')+(p?' '+Chess.colour(p):'');
+  e.textContent=p?G[p.toLowerCase()]+'\uFE0E':'';e.dataset.sq=Chess.name(s);e.setAttribute('aria-label',Chess.name(s)+' '+p);e.onclick=()=>tap(s);
+  if(i%8===0||i>55){const c=document.createElement('span');c.className='co';c.textContent=(i%8===0?Chess.name(s)[1]:'')+(i>55?Chess.name(s)[0]:'');e.append(c)}
+  cells.push(e)}
+ $('board').replaceChildren(...cells);
+ $('status').textContent=over?(over.winner?`${side(over.winner)} wins by ${over.reason.toLowerCase()}`:`Draw: ${over.reason}`):(thinking?`${PEOPLE[ai.persona][1]} ${PEOPLE[ai.persona][0]} is thinking…`:`${side(st.t)} to move${ai?' (you)':''}${check?' · Check!':''}`);
+ let h='';past.forEach((x,i)=>h+=i%2?`  ${x.san}\n`:`${i/2+1}. ${x.san.padEnd(7)}`);$('hist').textContent=h||'No moves yet';$('hist').scrollTop=1e6;
+ $('acts').replaceChildren(
+  btn('☰ New game',menu),btn('↶ Undo',undo),
+  btn('↻ Restart',()=>ask('Restart the game?',btn('Yes',reset),btn('No',hide))),
+  btn('⇅ Flip',()=>{flip=!flip;draw()}),
+  btn('½ Offer draw',()=>{if(over)return;if(ai){if(thinking)return;const v=ChessAI.evaluate(st)*(st.t===ai.colour?1:-1);if(v<-150){end({over:true,reason:'Agreement'});draw()}else ask('The AI declines the draw',btn('Continue',hide));return}ask(`${side(st.t)} offers a draw`,btn('Accept',()=>{end({over:true,reason:'Agreement'});draw()}),btn('Decline',hide))}),
+  btn('⚑ Resign',()=>{if(over)return;const who=ai?(ai.colour==='w'?'b':'w'):st.t;ask(`${side(who)} resigns?`,btn('Yes',()=>{end({over:true,winner:who==='w'?'b':'w',reason:'Resignation'});draw()}),btn('No',hide))}),
+  btn(muted?'🔇':'🔊',()=>{muted=!muted;draw()}))}
+reset();
+</script><script src=chess-home.js></script><script src=chess-puzzles.js></script><script src=chess-games.js></script>

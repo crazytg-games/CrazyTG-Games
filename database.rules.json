@@ -43,6 +43,78 @@
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && auth.uid === $uid"
       }
+    },
+    "chessStats": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "chess": {
+      "queue": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('uid').val() === auth.uid || data.child('t').val() < now - 30000 || (!newData.exists() && root.child('chess/rooms/' + data.child('code').val() + '/b').val() === auth.uid))",
+        ".validate": "newData.child('uid').val() === auth.uid"
+      },
+      "rooms": {
+        "$c": {
+          ".read": "auth != null",
+          ".write": "auth != null && !data.exists() && newData.child('w').val() === auth.uid && !newData.child('b').exists() && !newData.child('end').exists() && newData.child('log').val() === '' && newData.child('turn').val() === auth.uid",
+          "b": {
+            ".write": "auth != null && !data.exists() && newData.val() === auth.uid && root.child('chess/rooms/' + $c + '/w').exists() && root.child('chess/rooms/' + $c + '/w').val() !== auth.uid"
+          },
+          "bn": {
+            ".write": "auth != null && !data.exists() && newData.parent().child('b').val() === auth.uid"
+          },
+          "br": {
+            ".write": "auth != null && !data.exists() && newData.parent().child('b').val() === auth.uid"
+          },
+          "log": {
+            ".write": "auth != null && root.child('chess/rooms/' + $c + '/turn').val() === auth.uid && root.child('chess/rooms/' + $c + '/b').exists() && !root.child('chess/rooms/' + $c + '/end').exists()",
+            ".validate": "(!data.exists() && newData.val() === '') || (data.exists() && newData.val().beginsWith(data.val()) && newData.val().length > data.val().length && newData.val().length <= data.val().length + 6 && newData.parent().child('turn').val() !== auth.uid)"
+          },
+          "turn": {
+            ".write": "auth != null && data.val() === auth.uid && root.child('chess/rooms/' + $c + '/b').exists() && !root.child('chess/rooms/' + $c + '/end').exists()",
+            ".validate": "(!data.exists() && newData.val() === auth.uid) || (data.exists() && (newData.val() === root.child('chess/rooms/' + $c + '/w').val() || newData.val() === root.child('chess/rooms/' + $c + '/b').val()) && newData.val() !== auth.uid && newData.parent().child('log').val() !== root.child('chess/rooms/' + $c + '/log').val())"
+          },
+          "offer": {
+            ".write": "auth != null && (root.child('chess/rooms/' + $c + '/w').val() === auth.uid || root.child('chess/rooms/' + $c + '/b').val() === auth.uid)",
+            ".validate": "newData.val() === auth.uid"
+          },
+          "end": {
+            ".write": "(auth != null && (root.child('chess/rooms/' + $c + '/w').val() === auth.uid || root.child('chess/rooms/' + $c + '/b').val() === auth.uid)) && !data.exists() && root.child('chess/rooms/' + $c + '/b').exists() && !root.child('chess/rooms/' + $c + '/end').exists()",
+            ".validate": "(newData.val() === 'w' && root.child('chess/rooms/' + $c + '/b').val() === auth.uid) || (newData.val() === 'b' && root.child('chess/rooms/' + $c + '/w').val() === auth.uid) || (newData.val() === 'd' && root.child('chess/rooms/' + $c + '/offer').exists() && root.child('chess/rooms/' + $c + '/offer').val() !== auth.uid)"
+          },
+          "again": {
+            ".write": "auth != null && (root.child('chess/rooms/' + $c + '/w').val() === auth.uid || root.child('chess/rooms/' + $c + '/b').val() === auth.uid)",
+            ".validate": "newData.val() === auth.uid"
+          },
+          "next": {
+            ".write": "(auth != null && (root.child('chess/rooms/' + $c + '/w').val() === auth.uid || root.child('chess/rooms/' + $c + '/b').val() === auth.uid)) && !data.exists()"
+          },
+          "seen": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && (auth != null && (root.child('chess/rooms/' + $c + '/w').val() === auth.uid || root.child('chess/rooms/' + $c + '/b').val() === auth.uid))"
+            }
+          }
+        }
+      }
+    },
+    "chessBoard": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 24 && newData.child('rating').isNumber() && newData.child('rating').val() >= 0 && newData.child('rating').val() <= 3500 && newData.child('online').isNumber() && newData.child('online').val() >= 0 && newData.child('online').val() <= 3500 && newData.child('games').isNumber() && newData.child('games').val() >= 0 && newData.child('games').val() <= 100000 && newData.child('xp').isNumber() && newData.child('xp').val() >= 0 && newData.child('xp').val() <= 10000000 && newData.child('rush').isNumber() && newData.child('rush').val() >= 0 && newData.child('rush').val() <= 200"
+      }
+    },
+    "chessWeekly": {
+      "$week": {
+        ".read": "auth != null",
+        "$uid": {
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.child('name').isString() && newData.child('name').val().length <= 24 && newData.child('xp').isNumber() && newData.child('xp').val() >= 0 && newData.child('xp').val() <= 100000"
+        }
+      }
     }
   }
 }

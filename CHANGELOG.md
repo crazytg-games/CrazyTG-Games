@@ -16,3 +16,26 @@ Publish rules and code together: each needs the other.
 - Five rival styles: safe, daring, shortcut, aggressive, clumsy.
 - Modes: Practice, Race, Time Trial, Vs AI: Hard. Achievements and a 4th character.
 - Saves sync by Google UID (needs the slideSaves rule in database.rules.json).
+
+## Crazy Chess, Task 1
+- Full-rules chess engine (public/games/chess-engine.js) and board: two players on one device, SAN history, undo, draws, resign, rematch, flip, sound.
+- Added to the catalogue. Rule tests: node chess.test.cjs
+- Not built yet: AI, online play, puzzles, mini-games, ratings and account saving.
+
+## Crazy Chess, Task 2
+- Play vs AI as White or Black, five levels, five personalities, thinking status, undo, resign, rematch.
+- AI: public/games/chess-ai.js (runs in a Web Worker). Tests: node ai.test.cjs
+
+## Crazy Chess, Task 3
+- Home screen, statistics, match history, settings, local play with names.
+- Online: quick match, private rooms, invite by code, reconnect, draw, resign, rematch (chess-home.js). Needs the new database.rules.json.
+- Rule test: npm i --no-save targaryen && node firebase-rules.test.cjs
+
+## Crazy Chess, Task 4
+- Hidden Queen, Puzzle Rush, Checkmate in 1/2/3 (12/8/5 positions).
+- Career, XP, coins, daily challenge, achievements, unlockable avatars, boards and piece colours.
+- Leaderboards: global XP, weekly XP, Puzzle Rush, online rating, friends. Needs the new database.rules.json.
+- Scores are sent by the player's browser; the rules limit ranges but cannot prove them.
+
+## Hidden Queen redesign
+- Full 8x8 board; one pawn secretly moves as a queen and looks identical. Ask about squares, then accuse a pawn. Three difficulties, paid hints.

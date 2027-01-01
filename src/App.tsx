@@ -9,6 +9,7 @@ import {
   Minimize2,
   Play,
   Search,
+  ShieldCheck,
   Trophy,
   Users,
   X,
@@ -21,6 +22,7 @@ import AccountModal from './components/AccountModal';
 import type { SyncState } from './components/AccountModal';
 import FriendsModal from './components/FriendsModal';
 import TGBotPanel from './components/TGBotPanel';
+import CrazyTgAIHQ from './components/CrazyTgAIHQ';
 import {
   HOME_ROWS,
   PORTAL_CATEGORIES,
@@ -44,6 +46,7 @@ import {
   signInWithGoogle,
   signOutGoogle,
   subscribeGoogleAuth,
+  verifyCrazyTgOwner,
   writeAccount,
 } from './lib/players';
 import type { GoogleUser, PlayerAccount, PublicPlayer } from './lib/players';
@@ -304,6 +307,12 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
 
+  // CrazyTG AI HQ (owner only). We remember which UID the server approved, so
+  // the dashboard closes by itself if that Google user is no longer signed in.
+  const [aiHqOwnerUid, setAiHqOwnerUid] = useState<string | null>(null);
+  const [aiHqBusy, setAiHqBusy] = useState(false);
+  const aiHqRequest = useRef(0);
+
   const selectedGame: PortalGame | null = selectedGameId ? (getGameById(selectedGameId) ?? null) : null;
 
   const refreshStats = () => {
@@ -345,6 +354,9 @@ export default function App() {
     if (!user) {
       lastLinkedGoogleUid.current = null;
       profileRequest.current += 1; // invalidate any profile request still in flight
+      aiHqRequest.current += 1; // ignore an owner check that finishes after sign-out
+      setAiHqOwnerUid(null);
+      setAiHqBusy(false);
       const current = readAccount();
       if (current?.googleUid) {
         clearAccount();
@@ -486,6 +498,24 @@ export default function App() {
     writeAccount(next);
     setAccount(next);
     setAuthError('');
+  };
+
+  const openAiHq = async () => {
+    if (!googleAuthUser || aiHqBusy) return;
+    const uid = googleAuthUser.uid;
+    const requestId = ++aiHqRequest.current;
+    setAuthError('');
+    setAiHqBusy(true);
+    try {
+      const verified = await verifyCrazyTgOwner();
+      if (requestId === aiHqRequest.current && verified) setAiHqOwnerUid(uid);
+    } catch (err) {
+      if (requestId !== aiHqRequest.current) return;
+      setAiHqOwnerUid(null);
+      setAuthError(err instanceof Error ? err.message : 'Owner verification failed.');
+    } finally {
+      if (requestId === aiHqRequest.current) setAiHqBusy(false);
+    }
   };
 
   const toggleNav = () => {
@@ -756,6 +786,20 @@ export default function App() {
               <span className="hidden md:inline max-w-[8rem] truncate">{accountLabel}</span>
             </button>
 
+            {googleAuthUser && (
+              <button
+                type="button"
+                onClick={() => void openAiHq()}
+                disabled={aiHqBusy}
+                aria-label={aiHqBusy ? 'Verifying owner access' : 'Open AI HQ'}
+                title="AI HQ"
+                className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-violet-200 hover:text-white bg-violet-400/10 hover:bg-violet-400/20 border border-violet-400/30 text-sm font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-cyan-400"
+              >
+                <ShieldCheck className={`w-4 h-4 ${aiHqBusy ? 'animate-pulse' : ''}`} />
+                <span className="whitespace-nowrap">{aiHqBusy ? 'Verifying…' : 'AI HQ'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setBotOpen((v) => !v)}
@@ -983,6 +1027,23 @@ export default function App() {
         onNeedAccount={() => setAccountOpen(true)}
       />
       <TGBotPanel open={botOpen} onClose={closeBot} notices={notices} readIds={readIds} onMarkAllRead={markAllRead} />
+      {/* Below lg the header has no spare room, so AI HQ floats in the corner instead. */}
+      {googleAuthUser && (
+        <button
+          type="button"
+          onClick={() => void openAiHq()}
+          disabled={aiHqBusy}
+          aria-label={aiHqBusy ? 'Verifying owner access' : 'Open AI HQ'}
+          className="lg:hidden fixed bottom-4 right-4 z-30 inline-flex items-center gap-2 px-4 py-3 rounded-full bg-violet-600 text-white text-sm font-bold shadow-lg cursor-pointer disabled:opacity-60 disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-cyan-400"
+        >
+          <ShieldCheck className={`w-4 h-4 ${aiHqBusy ? 'animate-pulse' : ''}`} />
+          <span>{aiHqBusy ? 'Verifying…' : 'AI HQ'}</span>
+        </button>
+      )}
+      <CrazyTgAIHQ
+        open={aiHqOwnerUid !== null && googleAuthUser?.uid === aiHqOwnerUid}
+        onClose={() => setAiHqOwnerUid(null)}
+      />
     </div>
   );
 }

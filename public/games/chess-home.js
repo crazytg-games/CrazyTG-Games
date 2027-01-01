@@ -45,10 +45,11 @@ async function join(code){const at=visit;if(!/^[A-Z2-9]{6}$/.test(code))throw ne
  let r=await api('chess/rooms/'+code);if(!r)throw new Error('No room with that code.');
  if(r.w!==uid&&r.b!==uid){if(r.b)throw new Error('That room is full.');await api('chess/rooms/'+code,'PATCH',{b:uid,bn:myName(),br:me.rating})}
  if(at===visit)enter(code,r.w===uid?'w':'b')}
-async function quick(){leave();const at=visit;screen(el('h2','','Finding an opponent…'),back());
+async function quick(tries=0){leave();const at=visit;screen(el('h2','','Finding an opponent…'),back());
  const q=await api('chess/queue');if(at!==visit)return;
  if(q&&q.uid!==uid&&Date.now()-q.t<30000){try{await join(q.code);api('chess/queue','DELETE').catch(()=>{});return}catch(e){}}
- if(at!==visit)return;const code=await create();if(net?.code!==code)return;net.queued=true;await api('chess/queue','PUT',{uid,code,t:NOW}).catch(()=>{})}
+ if(at!==visit)return;const code=await create();if(net?.code!==code)return;// If someone else took the queue slot first, go and join their room instead.
+ try{await api('chess/queue','PUT',{uid,code,t:NOW});if(net?.code===code)net.queued=true}catch(e){if(net?.code===code&&tries<3)await quick(tries+1)}}
 function enter(code,colour){clearTimeout(timer);ai=null;localGame=false;net={code,me:colour,room:null,ok:true,beat:0};try{localStorage.crazyChessRoom=code}catch(e){}flip=colour==='b';reset();waiting();poll()}
 function waiting(){const invite=`Play Crazy Chess with me on crazytg-games.vercel.app. Room code: ${net.code}`;
  screen(el('h2','','Waiting for opponent'),el('div','logo',net.code),btn('📨 Invite a Friend',()=>{(navigator.share?navigator.share({text:invite}):navigator.clipboard.writeText(invite)).catch(()=>{})},'c gold'),el('p','','Send the code to your friend.'),back())}

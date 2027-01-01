@@ -50,6 +50,12 @@
         ".write": "auth != null && auth.uid === $uid"
       }
     },
+    "aiUsage": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
     "chess": {
       "hq": {
         "$c": {
